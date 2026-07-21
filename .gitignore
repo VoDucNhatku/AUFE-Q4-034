@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.venv/
+venv/
+*.pth
+*.pkl
+*.pt
+
+# LaTeX build artifacts (regenerate with: pdflatex x3 + bibtex)
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.toc
+
+# OS
+.DS_Store
+Thumbs.db
+*.swp

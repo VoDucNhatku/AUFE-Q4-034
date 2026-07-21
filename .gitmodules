@@ -1,0 +1,3 @@
+[submodule "UNIC"]
+	path = UNIC
+	url = https://github.com/liuxiaoyu1104/UNIC.git
