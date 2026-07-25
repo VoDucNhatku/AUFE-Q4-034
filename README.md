@@ -25,19 +25,28 @@ forward pass của UNIC gốc — nên khác biệt đo được về sau chỉ 
 
 ## Kết quả (5-way ablation, GAICD init-view test split, 349 ảnh, checkpoint epoch 39)
 
-| Run | aes | unc | rank | Acc₁/₅@.90 ↑ | Acc₁/₅@.85 ↑ | Acc₁/₁₀@.90 ↑ | Acc₁/₁₀@.85 ↑ | loss_bbox ↓ | loss_giou ↓ |
-|---|---|---|---|---|---|---|---|---|---|
-| R0 (baseline) | – | – | – | 0.1891 | 0.4785 | 0.2579 | 0.5960 | 0.0848 | 0.0463 |
-| R1 (+aesthetic) | ✓ | – | – | 0.1834 | 0.5415 | 0.2665 | 0.6734 | 0.0755 | 0.0417 |
-| R2 (+uncertainty) | – | ✓ | – | 0.1977 | 0.5186 | 0.2722 | 0.6504 | 0.0784 | 0.0434 |
-| **R3 (AUFE core)** | ✓ | ✓ | – | **0.2149** | **0.5645** | **0.2951** | **0.7192** | **0.0740** | **0.0406** |
-| R4 (full +rank) | ✓ | ✓ | ✓ | 0.2092 | 0.5014 | 0.2808 | 0.6246 | 0.0765 | 0.0428 |
+Ranking accuracy tính theo **phần trăm**, ở hai ngưỡng IoU $\epsilon$ — đúng ký hiệu và thang đo mà
+UNIC (Table 1) và GAIC dùng.
 
-**R3 (aesthetic+uncertainty) thắng baseline trên toàn bộ 6/6 metric.** Acc₁/₅, Acc₁/₁₀ là ranking-accuracy
-chuẩn GAIC/GAICD (K=1 model prediction vs top-N MOS-ranked ground truth, cao hơn = tốt hơn) — bảng này đã
-sửa một lỗi đọc-ngược-chiều-metric bị phát hiện trong code UNIC gốc; chi tiết đầy đủ + bằng chứng ở
-[`notes/034-q4-results.md`](notes/034-q4-results.md). Bản thảo đầy đủ: [`paper/main.pdf`](paper/main.pdf) /
-[`paper/main.tex`](paper/main.tex).
+| Cấu hình | (preset code) | aes | unc | rank | $\mathrm{Acc}_{1/5}$ ($\epsilon$=0.90) ↑ | $\mathrm{Acc}_{1/5}$ ($\epsilon$=0.85) ↑ | $\mathrm{Acc}_{1/10}$ ($\epsilon$=0.90) ↑ | $\mathrm{Acc}_{1/10}$ ($\epsilon$=0.85) ↑ | loss_bbox ↓ | loss_giou ↓ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Baseline** — UNIC tái lập | `R0` | – | – | – | 18.91 | 47.85 | 25.79 | 59.60 | 0.0848 | 0.0463 |
+| **Aes-only** — + đầu ra thẩm mỹ | `R1` | ✓ | – | – | 18.34 | 54.15 | 26.65 | 67.34 | 0.0755 | 0.0417 |
+| **Unc-only** — + cổng bất định | `R2` | – | ✓ | – | 19.77 | 51.86 | 27.22 | 65.04 | 0.0784 | 0.0434 |
+| **AUFE (ours)** — + cả hai | `R3` | ✓ | ✓ | – | **21.49** | **56.45** | **29.51** | **71.92** | **0.0740** | **0.0406** |
+| **AUFE+Rank** — + loss xếp hạng | `R4` | ✓ | ✓ | ✓ | 20.92 | 50.14 | 28.08 | 62.46 | 0.0765 | 0.0428 |
+
+> Tên `R0`–`R4` vẫn là preset CLI và tên thư mục checkpoint trong code; bản thảo dùng tên
+> mô tả (Baseline / Aes-only / Unc-only / AUFE / AUFE+Rank) cho dễ đọc.
+
+**R3 (aesthetic+uncertainty) thắng baseline trên toàn bộ 6/6 metric.** $\mathrm{Acc}_{K/N}$ ($\epsilon$) là
+ranking-accuracy chuẩn GAIC/GAICD: lấy $K=1$ khung model tự tin nhất, so với top-$N$ khung có MOS cao nhất,
+tính là trúng khi IoU vượt ngưỡng $\epsilon \in \{0.85, 0.90\}$, lấy tỉ lệ trên 349 ảnh test — **cao hơn =
+tốt hơn**. Bảng này đã sửa một lỗi đọc-ngược-chiều-metric bị phát hiện trong code UNIC gốc (tên biến
+`class_error*` thực chất chứa accuracy); chi tiết đầy đủ + bằng chứng ở
+[`notes/034-q4-results.md`](notes/034-q4-results.md), giải thích cho người đọc lần đầu ở
+[`notes/on-tap-van-dap-aufe-q4.md`](notes/on-tap-van-dap-aufe-q4.md) §5. Bản thảo đầy đủ:
+[`paper/main.pdf`](paper/main.pdf) / [`paper/main.tex`](paper/main.tex).
 
 ### Venue Claim Card
 - Novelty tier: **T1** (recipe — 2 head nhỏ + gate + 1 loss term, không đổi kiến trúc extractor/decoder).
@@ -47,8 +56,11 @@ sửa một lỗi đọc-ngược-chiều-metric bị phát hiện trong code UN
 
 ## Hạn chế đã biết (không che giấu — đánh dấu rõ trong bản thảo)
 
-- Mới chạy **1 seed/cấu hình** — chưa có confidence interval; gap nhỏ nhất (R1 tại Acc₁/₅@0.90, 0.0057)
-  nằm trong phạm vi có thể là nhiễu.
+- Mới chạy **1 seed/cấu hình** — chưa có confidence interval; gap nhỏ nhất (R1 tại
+  $\mathrm{Acc}_{1/5}$ $\epsilon$=0.90, **0.57 điểm**) nằm trong phạm vi có thể là nhiễu.
+- Baseline R0 (18.91/47.85/25.79/59.60) **không so trực tiếp được** với số công bố của UNIC
+  (23.2/59.0/32.7/72.8): khác split (init-view subset vs full GAICD), khác ngân sách train (40 vs 50
+  epoch), khác phần cứng. Mọi so sánh trong bản thảo là **nội bộ giữa R0–R4**.
 - Chưa test cross-dataset (FLMS) — mới có GAICD.
 - Chưa có visualization heatmap cho $s_i$ (uncertainty head).
 - Aesthetic teacher dùng ở mức patch trong khi model gốc train ở mức ảnh nguyên — off-distribution,
@@ -64,6 +76,8 @@ modal_apps/       Modal serverless GPU apps: 034-q4 (ablation), 034-reproduce (b
                   034-run-results (baseline eval)
 paper/            Bản thảo IEEE (main.tex/main.pdf) + reports/ (citation-guard, self-evaluator...)
 notes/            Nhật ký phân tích + audit-log.md (mọi quyết định + kết quả, append-only)
+                  on-tap-van-dap-aufe-q4.md = bản tóm tắt cơ chế + kết quả + giải thích metric
+                  cho người đọc lần đầu / buổi vấn đáp
 local_output/     Log train baseline UNIC cục bộ (50/50 epoch, không NaN)
 assets/images/    Ảnh minh hoạ input/crop/predicted box
 ```

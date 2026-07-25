@@ -111,8 +111,16 @@ so sánh được sửa lại cho đúng, bản thân số liệu không đổi 
   6/6 metric đo được." — đúng phạm vi T1 (loss/training trick, không đổi kiến trúc), KHÔNG nâng
   tier vì kết quả tốt hơn — vẫn chỉ là recipe-level, không đổi kiến trúc.
 - KHÔNG claim: SOTA, "vượt trội mọi baseline khác trong ngành" (chưa so với GAIC/CACNet/số của
-  chính UNIC gốc trên full GAICD — subset khác nhau), hay bất kỳ metric chưa đo (FLMS, seeds,
-  s_i heatmap vẫn [TODO], xem `paper/main.tex` §Caveats).
+  chính UNIC gốc trên full GAICD — subset khác nhau), hay bất kỳ metric chưa đo (FLMS, seeds
+  vẫn [TODO], xem `paper/main.tex` §Caveats).
+- **Heatmap $s_i$: ĐÃ CÓ (2026-07-24)** — không còn [TODO]. Sinh bằng
+  `modal run modal_apps/034-q4/modal_app.py::heatmap --run-name R3` (inference thuần trên
+  checkpoint R3 epoch 39, `UNIC_Q4/make_heatmap.py`), hình lưu ở
+  `paper/figures/heatmaps_R3/` và đã vào bản thảo là **Fig. 3**. Dải $s_i$ trên vành biên
+  khoảng $[-2.67, -1.79]$, tái lập y hệt qua 2 lần chạy độc lập.
+  Mức claim cho phép: **quan sát định tính**, KHÔNG phải phép đo — 6 ảnh, 1 seed, và đăng ký
+  toạ độ ở độ phân giải outpaint grid chứ không pixel-exact. Việc còn lại là kiểm chứng
+  **định lượng** tương quan $s_i$ ↔ độ giàu cấu trúc ở biên.
 - Bảng trên + phân tích đã đủ vật liệu cho section Experiments + Ablation của một bài Scopus/Q4
   theo band đã chốt ở ledger C-005 — việc sửa chiều đọc metric KHÔNG đổi novelty tier (T1) hay
   venue band, chỉ đổi độ mạnh của evidence (từ "cải thiện một phần" sang "cải thiện gần như toàn diện").
@@ -125,3 +133,33 @@ so sánh được sửa lại cho đúng, bản thân số liệu không đổi 
 | metric mislabelling | đặt sai tên metric | `class_error*` trong code UNIC gốc thực chất tính Acc_K/N (cao=tốt), không phải error (thấp=tốt) — lỗi kế thừa tên biến, đã sửa 2026-07-21 |
 | heteroscedastic NLL | NLL phương sai thay đổi | exp(−s)·r + s; có thể âm hợp lệ |
 | init_view subset | tập con init_view | Ảnh GAICD có sẵn init crop (1939/349) |
+
+## Bổ sung 2026-07-24 — IoU trung bình với GT (đo mới, KHÔNG phải metric của GAIC)
+
+Thống kê **của riêng ta**, không phải chuẩn benchmark: IoU giữa crop top-1 của model và
+crop GT có MOS cao nhất, trung bình trên **toàn bộ 349 ảnh test**. Sinh bởi
+`UNIC_Q4/make_comparison.py` (checkpoint epoch 39, cả 5 run load `missing=0 unexpected=0`).
+
+| Run | mean IoU | median IoU |
+|---|---|---|
+| R0 Baseline | 0.7972 | 0.7966 |
+| R1 Aes-only | **0.7992** | 0.7990 |
+| R2 Unc-only | 0.7956 | 0.7963 |
+| R3 AUFE | 0.7980 | **0.7995** |
+| R4 AUFE+Rank | 0.7911 | 0.7975 |
+
+**Đọc đúng:** cả 5 biến thể **hoà nhau** trên thước đo này — toàn dải chênh 0.008, R3 hơn R0
+đúng 0.0008. Với 1 seed, đây là **nhiễu, không phải cải thiện**.
+
+**KHÔNG mâu thuẫn bảng chính.** `Acc_K/N` hỏi "top-1 có trúng một trong top-N crop MOS cao
+nhất tại ngưỡng IoU không" — đo có ngưỡng + có thứ hạng; còn cột này chỉ đo IoU trung bình
+với **một** crop tốt nhất, bỏ qua ngưỡng lẫn thứ hạng. Hai lăng kính khác nhau, R3 thắng ở
+lăng kính thứ nhất và hoà ở lăng kính thứ hai.
+
+**Hệ quả cho hình định tính:** crop của 5 biến thể trông gần như y hệt nhau **vì chúng đúng
+là như vậy**. Do đó KHÔNG được dựng hình kiểu "crop của ta đẹp hơn" — dữ liệu không đỡ.
+Hình `paper/figures/comparison/comparison_disagreement.png` chọn ảnh theo **bất đồng lớn
+nhất giữa các run** (tiêu chí trung lập, không thiên vị run nào); trên đúng tập con khó đó
+thì **không run nào áp đảo** — Baseline còn thắng vài hàng, R4 tụt xuống IoU 0.30 ở một ảnh.
+Nếu đưa hình này vào bài thì phải khai rõ tiêu chí chọn và kể như phân tích bất đồng/thất bại,
+tuyệt đối không kể như bằng chứng ưu thế.

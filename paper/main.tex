@@ -45,33 +45,24 @@ Safety-by-Construction Training}
 % ============================================================= ABSTRACT (7th)
 \begin{abstract}
 A photograph often frames its subject badly only because the camera stopped too
-soon: the best crop lies partly outside the captured border. Unbounded cropping
-therefore asks a model to \emph{imagine} features beyond the image and then
-compose inside the enlarged canvas. The recent UNIC framework learns this
+soon: the best crop lies partly outside the captured border, so unbounded
+cropping asks a model to \emph{imagine} features beyond the image and compose
+inside the enlarged canvas. The recent UNIC framework learns this feature
 extrapolation by distilling an exponential-moving-average (EMA) teacher of the
 uncropped image, but it treats every imagined location as equally reliable: a
 monotonous sky and a truncated complex object are trusted identically by both
-the loss and the decoder. We ask whether three inexpensive signals can repair
-this --- a per-location aesthetic descriptor distilled from a frozen
-LAION-aesthetic predictor, a heteroscedastic uncertainty that reweights the
+the loss and the decoder. We attach three inexpensive signals at a single
+insertion point: a per-location aesthetic descriptor distilled from a frozen
+aesthetic predictor, a heteroscedastic uncertainty that reweights the
 extrapolation residual, and a gate that lets the decoder discount poorly
-imagined regions --- all inserted at a single point, with every new parameter
-identity-initialised so that training starts bit-for-bit at the unmodified
-baseline. A five-way ablation on the GAICD init-view subset (1{,}939/349 images)
-isolates each ingredient and returns a consistent picture: every augmented
-variant localises better than the baseline, with box loss down $12.7\%$ and
-GIoU loss down $12.3\%$ at best, and the benchmark's own ranking-accuracy
-metric, $\mathrm{Acc}_{1/5}$ and $\mathrm{Acc}_{1/10}$ at IoU $0.90/0.85$,
-improves alongside it: the uncertainty-bearing variants beat the baseline on
-every one of the six metrics we measure, and the aesthetic-only variant
-trails on exactly one of six by a margin inside plausible single-seed noise.
-We find no evidence for a localisation--classification trade-off; an earlier
-pass of this study reported one from a mislabelled evaluation column, a
-bookkeeping error we trace to source and correct
-(Section~\ref{sec:prelim}). We further explain why the heteroscedastic
-objective legitimately drives the total training loss negative. Every number
-in this paper comes from executed training and evaluation runs; measurements
-not yet performed are explicitly marked as pending.
+imagined regions. Every new parameter is identity-initialised, so all five runs
+start from identical weights and reproduce the baseline forward pass up to a
+single fixed gate factor of $0.982$, leaving any later gain attributable to the
+added signals alone. On the GAICD init-view subset, a
+five-way ablation isolates each signal: the combined model is best on all six
+metrics we measure, cutting box-regression loss by up to $12.7\%$ and GIoU loss
+by $12.3\%$ while raising the benchmark's own $\mathrm{Acc}_{1/5}$ and
+$\mathrm{Acc}_{1/10}$ ranking accuracy, with no localisation--ranking trade-off.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -106,8 +97,8 @@ continuation is reliable, and she knows which part matters aesthetically. Three
 questions organise this paper. First, does a \emph{spatial aesthetic prior},
 distilled into the extrapolated features from a frozen large-scale aesthetic
 predictor, improve composition on the enlarged canvas? Second, does modelling
-\emph{per-location extrapolation uncertainty} --- and gating the decoder's input
-by it --- yield better crops? Third, can a pairwise \emph{ranking} objective on
+\emph{per-location extrapolation uncertainty}, and gating the decoder's input
+by it, yield better crops? Third, can a pairwise \emph{ranking} objective on
 human mean-opinion scores convert improved features into an improved crop
 order, the quantity cropping benchmarks actually measure?
 
@@ -120,18 +111,19 @@ appended after feature extrapolation consistently improve localisation: across a
 five-way ablation every augmented variant beats the fixed baseline on both box
 regression losses, the best configuration by $-12.7\%$ box loss and $-12.3\%$
 GIoU loss. Using the benchmark's own ranking-accuracy metric,
-$\mathrm{Acc}_{1/5}$ and $\mathrm{Acc}_{1/10}$ at IoU $0.90/0.85$ ---
-previously mislabelled in an earlier pass of this study as a lower-is-better
-classification error, a bookkeeping bug we trace to source and correct in
-Section~\ref{sec:prelim} --- we find the same signals help composition
-ranking as well as localisation: every uncertainty-bearing variant beats the
+$\mathrm{Acc}_{1/5}$ and $\mathrm{Acc}_{1/10}$ at IoU thresholds
+$\epsilon \in \{0.90, 0.85\}$ (previously mislabelled in an earlier pass of this
+study as a lower-is-better classification error, a bookkeeping bug we trace to
+source and correct in Section~\ref{sec:prelim}), we find the same signals help
+composition ranking as well as localisation: every uncertainty-bearing variant beats the
 baseline on all four ranking-accuracy operating points, the combined
-aesthetic$+$uncertainty configuration R3 is best on all six metrics we
+aesthetic$+$uncertainty configuration \textsc{AUFE} is best on all six metrics we
 measure, and the aesthetic-only variant trails baseline on exactly one of six
-by a margin ($0.0057$) inside plausible single-seed noise. We make the
+by a margin of $0.57$ accuracy points, inside plausible single-seed noise. We make the
 comparison honest by construction: all new parameters are
-identity-initialised so that step~0 of every run \emph{is} the unmodified
-baseline, and any later difference can only come from learning
+identity-initialised, so every run starts from the same weights and step~0
+reproduces the baseline forward pass exactly for the aesthetic branch and up to
+a fixed $0.982$ gate factor for the uncertainty branch
 (Algorithm~\ref{alg:aufe}). Finally, we document why the heteroscedastic
 objective legitimately drives the total training loss negative, so that
 practitioners do not misread a mathematically expected sign change as
@@ -145,7 +137,7 @@ survived real GPU preemptions without corrupting any run.
 \textbf{Image cropping and composition.} Grid-anchor cropping
 (GAIC)~\cite{zeng2020gaic} frames cropping as ranking a dense set of candidate
 windows by mean-opinion score (MOS) and provides the GAICD benchmark, whose
-accuracy metrics reward correct \emph{order} rather than absolute score; our
+accuracy metrics reward correct \emph{order} rather than absolute score. Our
 ranking loss inherits this pairwise view. UNIC~\cite{unic2023} extends cropping
 beyond the image border by learning feature extrapolation against an EMA
 self-supervision signal and is the baseline we build on. What separates our
@@ -159,10 +151,10 @@ Gal~\cite{kendall2017uncertainty} formulate aleatoric uncertainty as a learned
 per-pixel variance that reweights a regression loss through a heteroscedastic
 negative log-likelihood, and the formulation has since become the standard tool
 for loss attenuation in dense regression. We adopt the loss form unchanged but
-apply it to a residual it was not designed for --- the mismatch between
-\emph{extrapolated} feature tokens and their EMA targets --- and we treat that
+apply it to a residual it was not designed for (the mismatch between
+\emph{extrapolated} feature tokens and their EMA targets), and we treat that
 transfer explicitly as a design choice to be validated empirically, not as a
-guaranteed gain; the ablation is constructed to expose exactly this.
+guaranteed gain. The ablation is constructed to expose exactly this.
 
 \textbf{Aesthetic assessment and distillation.} Large-scale aesthetic
 predictors built on CLIP features~\cite{radford2021clip}, such as the
@@ -170,13 +162,13 @@ LAION-Aesthetics head, score whole images for perceived quality. Rather than
 scoring a finished crop, we distil a \emph{per-patch} intermediate activation of
 such a predictor into a small head, making aesthetic information available
 \emph{spatially} on the extrapolated map. Using a whole-image predictor at patch
-granularity is off-distribution; we state this as a design risk up front and
-dedicate an ablation branch (R1) to measuring whether the signal is nonetheless
+granularity is off-distribution. We state this as a design risk up front and
+dedicate an ablation branch (\textsc{Aes-only}) to measuring whether the signal is nonetheless
 useful.
 
 \textbf{Detection backbone.} The decoder follows the DETR
 family~\cite{carion2020detr,meng2021conditionaldetr} of set-based transformer
-decoders with learned queries, inherited unchanged from UNIC; we initialise the
+decoders with learned queries, inherited unchanged from UNIC. We initialise the
 extractor from the public DETR-R50 checkpoint so that the ablation starts from
 the strongest reproducible base available to us.
 
@@ -184,12 +176,15 @@ the strongest reproducible base available to us.
 \section{Preliminaries and Evaluation Protocol}
 \label{sec:prelim}
 
-During training UNIC runs two branches. The \emph{student} branch encodes a
-pre-cropped image into a token map, pads a $20\%$ margin of \texttt{mask} tokens
-on each side, and a neck fills the empty tokens with predicted features $z_i$.
+During training UNIC~\cite{unic2023} runs two branches. The \emph{student}
+branch encodes a pre-cropped image into a token map, pads a $20\%$ margin of
+\texttt{mask} tokens on each side, and a neck fills the empty tokens with
+predicted features $z_i$. This is the masked-image-modelling recipe
+of~\cite{he2022mae}, transplanted from pixels to the border of a feature map.
 The \emph{EMA} branch encodes the \emph{uncropped} image through an EMA copy of
 the network, yielding a virtual ground truth $z^{out}_i$ for the same border
-region. The extrapolation loss is
+region. The extrapolation loss, with the smooth-$\ell_1$
+residual of~\cite{girshick2015fastrcnn}, is
 \begin{equation}
 \mathcal{L}_{extra} = \frac{1}{N}\sum_i
   \mathrm{smooth}\text{-}\ell_1\!\big(z_i,\ \mathrm{sg}(z^{out}_i)\big),
@@ -199,21 +194,20 @@ where $\mathrm{sg}(\cdot)$ is stop-gradient, so only the student learns. The
 decoder, a set of $90$ anchor queries, reads the enlarged map and predicts
 (score, box) pairs, trained with the standard composition loss
 $\mathcal{L}_{comp}$ (labels, boxes, cardinality). Every border location is
-weighted equally in \eqref{eq:lextra} and trusted equally by the decoder ---
-the limitation this paper addresses.
+weighted equally in \eqref{eq:lextra} and trusted equally by the decoder. That
+uniformity is the limitation this paper addresses.
 
 \textbf{What we compare, and why not the total loss.} Our ablation compares
 runs that do and do not carry the heteroscedastic term of
 Section~\ref{sec:method}. That term, $e^{-s}r + s$, is negative whenever
-$s<0$, which is the \emph{expected} regime for confidently extrapolated
-locations, so the total and token losses of uncertainty-bearing runs are on a
+$r < -s\,e^{s}$, which is the regime confidently extrapolated
+locations settle into, so the total and token losses of uncertainty-bearing runs are on a
 different scale from the baseline and must never be compared across runs.
 
 \textbf{Metric identity, and a correction.} The upstream UNIC codebase
-reports four fields named \texttt{class\_error}, \texttt{class\_error\_85},
-\texttt{class\_error\_75}, and \texttt{class\_error\_70}
-(\texttt{models/conditional\_detr.py}, method \texttt{loss\_labels}, itself
-marked with a \texttt{TODO} by the upstream authors noting it was ``hacked in''
+reports four fields named \texttt{class\_error} and
+\texttt{class\_error\_\{85,75,70\}} (in \texttt{conditional\_detr.py}, method
+\texttt{loss\_labels}, itself flagged by the upstream authors as ``hacked in''
 rather than given its own loss). Reading the implementation
 (\texttt{util/misc.py}, functions \texttt{accuracy\_best} and
 \texttt{accuracy\_best\_10}) shows these fields do \emph{not} compute a
@@ -223,15 +217,18 @@ the highest human mean-opinion score, records a hit whenever the best IoU
 between the two sets exceeds a threshold, and averages over the $349$ test
 images. This is exactly $\mathrm{Acc}_{1/5}$ and $\mathrm{Acc}_{1/10}$, the
 ranking-accuracy metric GAIC~\cite{zeng2020gaic} defines and prior cropping
-work reports --- a \emph{higher-is-better} accuracy, not a lower-is-better
+work reports: a \emph{higher-is-better} accuracy, not a lower-is-better
 error. An earlier pass of this study kept the inherited field name and its
 lower-is-better convention at face value and, on that basis, reported a
-localisation--classification trade-off; re-deriving the metric identity from
+localisation--classification trade-off. Re-deriving the metric identity from
 source shows that reading was wrong, and we correct it throughout this paper
 (Section~\ref{sec:res-tradeoff}). We rename the four columns
-$\mathrm{Acc}_{1/5}$@$.90$, $\mathrm{Acc}_{1/5}$@$.85$,
-$\mathrm{Acc}_{1/10}$@$.90$, $\mathrm{Acc}_{1/10}$@$.85$ and read them as
-higher-is-better throughout. All cross-run statements in this paper therefore
+$\mathrm{Acc}_{1/5}\,(\epsilon{=}0.90)$, $\mathrm{Acc}_{1/5}\,(\epsilon{=}0.85)$,
+$\mathrm{Acc}_{1/10}\,(\epsilon{=}0.90)$, $\mathrm{Acc}_{1/10}\,(\epsilon{=}0.85)$
+and read them as higher-is-better throughout, adopting the notation and the
+percentage scale in which UNIC~\cite{unic2023} and GAIC~\cite{zeng2020gaic}
+report the same metric, so that our numbers sit on the axis readers already
+use. All cross-run statements in this paper therefore
 use six common-scale metrics: the two ranking-accuracy pairs above (higher is
 better) and the two box-regression losses \texttt{loss\_bbox} and
 \texttt{loss\_giou} (lower is better, unaffected by this correction).
@@ -298,7 +295,7 @@ better) and the two box-regression losses \texttt{loss\_bbox} and
 \end{tikzpicture}
 \caption{The AUFE pipeline. The inference path (top, solid) is UNIC with one
 insertion point: after the neck extrapolates $z_i$, two small heads produce an
-aesthetic descriptor $a_i$ and a log-variance $s_i$; an uncertainty gate scales
+aesthetic descriptor $a_i$ and a log-variance $s_i$. An uncertainty gate scales
 each token and fuses it with $a_i$ before the decoder. Everything else
 (extractor, neck, decoder) is unchanged. The training-only path (bottom,
 dashed) supplies targets: the EMA branch yields $z^{out}_i$, a frozen
@@ -308,12 +305,12 @@ $\mathcal{L}_{ext}^{AU}$ reads the \emph{raw} $z_i$, never the gated $u_i$.}
 \end{figure*}
 
 All changes occur immediately after the neck produces $z_i$ and before the
-decoder reads the map (Fig.~\ref{fig:pipeline}); the crux of the design is that
+decoder reads the map (Fig.~\ref{fig:pipeline}). The crux of the design is that
 every change is \emph{removable by initialisation}, so the ablation of
 Section~\ref{sec:results} is a set of switches over one code path rather than
 five implementations.
 
-\subsection{Three signals at one insertion point}
+\subsection{Two heads, a gate, and a ranking term at one insertion point}
 
 \paragraph{Aesthetic branch}
 A linear head projects each $256$-d token to a compact aesthetic descriptor
@@ -321,19 +318,31 @@ A linear head projects each $256$-d token to a compact aesthetic descriptor
 a_i = H_{aes}(z_i) \in \mathbb{R}^{32},
 \end{equation}
 supervised to imitate a \emph{frozen, teacher-fixed} target $a^{out}_i$: a
-per-patch aesthetic feature map extracted once, offline, from a LAION-aesthetic
-predictor (CLIP ViT-L/14 plus MLP head~\cite{radford2021clip}), whose 64-d
-intermediate activation is PCA-compressed to a 32-d, $16{\times}16$ grid per
-image and stored as \texttt{.npy}. The EMA branch plays no role in this target;
-training only reads files, so the per-step cost is unchanged. Applying a
+per-patch aesthetic feature map extracted once, offline, from the public
+\texttt{sac+logos+ava1-l14-linearMSE} aesthetic
+predictor~\cite{schuhmann2022aestheticpredictor} (a linear MLP head on CLIP
+ViT-L/14 embeddings~\cite{radford2021clip} trained on AVA~\cite{murray2012ava}
+and related aesthetic ratings), whose 64-d intermediate activation is
+PCA-compressed to a 32-d, $16{\times}16$ grid per image and stored as
+\texttt{.npy}. Distilling an \emph{intermediate} layer of an aesthetic teacher
+into a compact 32-d embedding, rather than regressing its scalar output,
+follows the design of concurrent work on 3D aesthetic
+fields~\cite{tang2026aestheticfield}. The EMA branch plays no role in this
+target. Training only reads files, so the per-step cost is unchanged. Applying a
 whole-image aesthetic predictor at patch granularity is a design choice
-\emph{[design --- needs empirical validation]}, and branch R1 of the ablation
+\emph{[design --- needs empirical validation]}, and branch \textsc{Aes-only} of the ablation
 exists to test it.
 
 \paragraph{Uncertainty branch}
 A second head predicts a per-location log-variance $s_i = H_{unc}(z_i) \in
 \mathbb{R}$, which reweights a combined residual through the heteroscedastic
-negative log-likelihood of~\cite{kendall2017uncertainty}:
+negative log-likelihood of~\cite{kendall2017uncertainty}. This term
+\emph{replaces} UNIC's extrapolation loss rather than being added to it: in the
+objective~\eqref{eq:total} below, $\mathcal{L}_{ext}^{AU}$ occupies the slot
+$\mathcal{L}_{extra}$ of~\eqref{eq:lextra} held in the baseline, which is why
+$\mathcal{L}_{extra}$ does not appear there as a separate term. The two
+coincide exactly when the new signals are switched off
+(Section~\ref{sec:safety}):
 \begin{align}
 \mathcal{L}_{ext}^{AU} &= \frac{1}{N}\sum_i \big[ e^{-s_i}\, r_i + s_i \big],
   \label{eq:lau}\\
@@ -341,17 +350,22 @@ r_i &= \mathrm{smooth}\text{-}\ell_1\!\big(z_i, \mathrm{sg}(z^{out}_i)\big)
      + \lambda_a\, \mathrm{smooth}\text{-}\ell_1\!\big(a_i, a^{out}_i\big).
   \label{eq:residual}
 \end{align}
-The loss form is \emph{[cited]}~\cite{kendall2017uncertainty}; applying it to
-the feature-extrapolation residual is \emph{[design]}. The mechanism is
+The loss form is \emph{[cited]}~\cite{kendall2017uncertainty}. The
+smooth-$\ell_1$ (Huber) residual inside it is the one UNIC already
+uses~\cite{unic2023}, introduced for box regression
+by~\cite{girshick2015fastrcnn}. Applying the heteroscedastic wrapper to the
+feature-extrapolation residual is \emph{[design]}. The mechanism is
 self-balancing: hard locations (large $r_i$) can raise $s_i$ to shrink the
 weight $e^{-s_i}$, while the additive $+s_i$ prevents inflating $s_i$
 arbitrarily. Setting $\partial \mathcal{L}_{ext}^{AU}/\partial s_i =
 -e^{-s_i}r_i + 1 = 0$ gives the stationary point $s_i^\star = \log r_i$
 \emph{[derived]}: at convergence the uncertainty head reports the log of the
 true residual, making it a learned, annotation-free estimator of extrapolation
-error --- exactly the quantity the gate below needs. We clamp
-$s_i \in [-5,5]$ and linearly ramp the term's weight over the first five epochs
-for stability.
+error, exactly the quantity the gate below needs. For stability the loss clamps
+$s_i$ to $[-5,5]$ and linearly ramps the log-variance itself,
+$s_i \leftarrow \min(1, e/5)\,s_i$ at epoch $e$, over the first five epochs.
+Both the clamp and the ramp act inside the loss; the gate below consumes the
+raw $s_i$ throughout.
 
 \paragraph{Uncertainty gate}
 Before the decoder, each token is scaled by an uncertainty-driven gate and
@@ -364,21 +378,45 @@ u_i = \mathrm{fuse}\big([\tilde{z}_i \,\|\, a_i]\big),
 where $\alpha,\beta$ are learned scalars \emph{[design]}. A more uncertain
 token receives a smaller gate, so the decoder automatically trusts poorly
 imagined regions less. The loss in \eqref{eq:lau} compares the \emph{raw}
-$z_i$, never the gated $u_i$; otherwise \texttt{fuse} could shrink its output to
+$z_i$, never the gated $u_i$. Otherwise \texttt{fuse} could shrink its output to
 lower the loss artificially. In code the raw and fused maps are kept in
 separate tensors.
 
 \paragraph{Ranking loss}
 GAICD provides an MOS $m_j$ per candidate crop, and the benchmark's accuracy
-metrics depend on the \emph{order} of crops, so we add a pairwise
-hinge~\cite{zeng2020gaic}:
+metrics depend on the \emph{order} of crops, so we add a pairwise hinge. Ranking
+supervision over pairs of aesthetic scores is established practice: GAIC ranks
+grid anchors by MOS~\cite{zeng2020gaic}, and pairwise comparison has been used
+as the training signal for aesthetic assessment itself~\cite{lee2019pairwise}.
+Our term is the standard margin form, averaged over the selected pairs
 \begin{equation}
-\mathcal{L}_{rank} = \!\!\sum_{(j,k):\, m_j > m_k + \delta}\!\!
+\mathcal{P} = \{(j,k) : m_j > m_k + \delta\},
+\end{equation}
+\begin{equation}
+\mathcal{L}_{rank} = \frac{1}{|\mathcal{P}|}\sum_{(j,k)\in\mathcal{P}}
   \max\!\big(0,\ \tau - (p_j - p_k)\big),
 \label{eq:lrank}
 \end{equation}
-with $\delta = 0.5$, $\tau = 0.1$, and $p_j$ the sigmoid logit of the query
-whose predicted box has the largest GIoU with crop~$j$, applied at the final
+and then averaged over the images in the batch that contribute at least one
+pair. The two constants play distinct roles, and it is worth separating them.
+The \emph{selection} threshold $\delta = 0.5$ decides which pairs are
+supervised at all: only crops whose human scores differ by more than $\delta$
+are treated as a genuine better/worse pair, so near-ties in MOS, where the
+annotation itself is unreliable, contribute no gradient. The \emph{margin}
+$\tau = 0.1$ then sets how far apart the model's own scores must be: the pair
+costs nothing once $p_j$ exceeds $p_k$ by $\tau$, and the hinge pushes them
+apart only until that gap is reached. The loss therefore constrains the
+\emph{order and separation} of scores, never their absolute values.
+
+The score $p_j$ is not a new output. It is the sigmoid of the existing
+classification logit of the query whose predicted box has the largest
+generalised IoU~\cite{rezatofighi2019giou} with crop~$j$ (the same
+GT-to-anchor assignment UNIC uses internally). Reusing the detection
+confidence as the aesthetic score is a design choice \emph{[design]}: it
+requires no extra parameters and it is the same quantity the
+$\mathrm{Acc}_{K/N}$ metric ranks by at test time, so the loss optimises the
+ordering the benchmark actually measures. We cap the pairs at $512$ per image,
+sampled uniformly, to bound the $O(n^2)$ cost, and apply the term at the final
 decoder layer only. The complete objective is
 \begin{equation}
 \mathcal{L}^{Q4} = \mathcal{L}_{comp} + \mathcal{L}_{ext}^{AU}
@@ -397,14 +435,16 @@ decoder layer only. The complete objective is
   switches (\textsf{aes}, \textsf{unc}, \textsf{rank}); epochs $E$
 \ENSURE checkpoint (model, EMA, optimiser, scheduler, RNG)
 \STATE init extractor from DETR-R50; init $H_{unc}\!\to\!0$,
-  $\mathrm{fuse}\!\to\![I\,|\,0]$, gate bias $\to\sigma(4)\!\approx\!0.982$
-  \ \ $\triangleright$ step 0 $\equiv$ UNIC baseline
+  $\mathrm{fuse}\!\to\![I\,|\,0]$, gate bias $\beta\!\to\!4$ so the gate opens
+  to $\sigma(4)\!\approx\!0.982$
+  \ \ $\triangleright$ step 0 $\approx$ UNIC baseline
 \FOR{epoch $e = 1$ \TO $E$}
   \FORALL{batches}
     \STATE student: encode crop, pad $20\%$, neck fills $z_i$;\ \
       EMA branch: encode uncropped image $\to z^{out}_i$ (stop-grad)
     \STATE $a_i \gets H_{aes}(z_i)$;\ \ $s_i \gets H_{unc}(z_i)$
-      clamped to $[-5,5]$, weight ramped over first $5$ epochs
+      (clamped to $[-5,5]$ and ramped over the first $5$ epochs
+      \emph{inside the loss only})
     \STATE $r_i \gets$ residual of Eq.~\eqref{eq:residual}
       (aesthetic term only if \textsf{aes})
     \STATE gate and fuse by Eq.~\eqref{eq:gate}; decoder reads $u_i$
@@ -422,20 +462,35 @@ decoder layer only. The complete objective is
 Algorithm~\ref{alg:aufe} reads as follows. The decisive step is
 line~1: $H_{unc}$ is zero-initialised so $s_i \equiv 0$, \texttt{fuse} starts
 as the identity on $z$ with a zero block on $a$, and the gate bias opens the
-gate almost fully. Substituting $\lambda_a = 0$, $s_i \equiv 0$ into
-\eqref{eq:lau} gives $e^{0} r_i + 0 = r_i$, which is exactly
-\eqref{eq:lextra} \emph{[derived]} --- so at step~0 every run, whatever its
-switches, computes bit-for-bit the original UNIC objective and forward pass.
-Any later divergence between runs can only come from learning, which is what
+gate almost fully. Two consequences follow, and they are worth stating
+separately rather than as one slogan. \emph{On the objective:} substituting
+$\lambda_a = 0$, $s_i \equiv 0$ into \eqref{eq:lau} gives $e^{0} r_i + 0 =
+r_i$, which is exactly \eqref{eq:lextra} \emph{[derived]}, so the
+heteroscedastic wrapper is inert at step~0 and \textsc{Baseline} and
+\textsc{Unc-only} begin on an identical objective; the aesthetic-bearing runs
+additionally carry the $\lambda_a$ residual of \eqref{eq:residual} from step~0,
+necessarily, since that residual \emph{is} the branch under test.
+\emph{On the forward pass:} \texttt{fuse} starts as the exact identity, so the
+aesthetic branch leaves the decoder's input bit-for-bit unchanged, while the
+uncertainty branch attenuates the extrapolated tokens by the constant
+$\sigma(4) = 0.982$. All five runs therefore start from the same weights, and
+the only step-0 difference among them is a fixed $1.8\%$ attenuation that
+handicaps rather than favours the uncertainty-bearing variants. Any later
+divergence comes from learning, which is what
 makes the five-way comparison of Section~\ref{sec:results} an ablation rather
-than a comparison of five different systems. Lines~4--9 are one ordinary
+than a comparison of five different systems. That the gate factor is not itself
+the source of the gains is visible in Table~\ref{tab:ablation}:
+\textsc{Aes-only}, which carries no gate at all and whose step-0 forward pass is
+exactly the baseline's, already improves both regression losses.
+Lines~4--9 are one ordinary
 training step: the two branches produce features and targets, the residual is
 reweighted by the learned $s_i$, and the decoder sees the gated map while the
 loss sees the raw one. Line~11 is the operational half of the design: each
 epoch runs in its own subprocess and commits a durable volume (model, EMA,
 optimiser, scheduler, epoch and RNG state), so a preempted or out-of-credit
-run resumes from the last completed epoch; this mechanism was exercised by
-real GPU preemptions during the R1, R2 and R4 runs and by an account-migration
+run resumes from the last completed epoch. This mechanism was exercised by
+real GPU preemptions during the \textsc{Aes-only}, \textsc{Unc-only} and
+\textsc{AUFE+Rank} runs and by an account-migration
 drill, with zero corrupted checkpoints.
 
 % ===================================================== SETUP =================
@@ -450,14 +505,30 @@ runs share identical train/test JSONs, so the ablation is internally
 consistent. The extractor is DETR-R50~\cite{carion2020detr} initialised from
 the public DETR checkpoint. Each run trains for $40$ epochs on a single A10G
 GPU with effective batch size $8$ (batch $2 \times$ gradient accumulation
-$4$); AUFE parameters use $0.1\times$ the base learning rate. The five
+$4$), optimised with AdamW at learning rate $10^{-4}$ ($10^{-5}$ for the
+backbone), weight decay $10^{-4}$, gradient clipping $0.1$, and a step decay at
+epoch~$30$. AUFE parameters use $0.1\times$ the base learning rate. The EMA
+branch uses decay $0.995$, refreshed once every ten effective batches. The
+aesthetic descriptor is $32$-dimensional and enters \eqref{eq:residual} at
+$\lambda_a = 1$. All runs use seed $42$. The five
 configurations toggle the three switches of Algorithm~\ref{alg:aufe}:
-\textbf{R0} baseline (all off), \textbf{R1} $+$aesthetic, \textbf{R2}
-$+$uncertainty, \textbf{R3} aesthetic$+$uncertainty (AUFE core), and
-\textbf{R4} full ($+$ranking, $\lambda_r = 0.1$). Evaluation runs the upstream
+\textsc{Baseline} (all off), \textsc{Aes-only}, \textsc{Unc-only},
+\textsc{AUFE} (aesthetic $+$ uncertainty, the configuration we propose), and
+\textsc{AUFE+Rank} (all three, $\lambda_r = 0.1$). The released code and the
+checkpoint directories name these runs \texttt{R0}--\texttt{R4} in the same order. Evaluation runs the upstream
 evaluator on the test split at the final checkpoint (epoch~39). Every number
-below comes from these executed runs; training and evaluation logs and all
+below comes from these executed runs. Training and evaluation logs and all
 checkpoints are retained on the project's durable volume.
+
+One comparison must be ruled out explicitly. UNIC~\cite{unic2023} reports
+$23.2/59.0/32.7/72.8$ on the four ranking-accuracy operating points, trained
+for $50$ epochs on the full $2{,}636/500$ GAICD split. Our reproduced baseline
+\textsc{Baseline} reaches $18.91/47.85/25.79/59.60$ under the smaller init-view subset, a
+$40$-epoch budget and a single GPU. The two settings differ in data, schedule
+and hardware, so the gap is not evidence about either method: all claims in
+this paper are \emph{internal} to the five runs of
+Table~\ref{tab:ablation}, which share one split, one schedule and one
+evaluator, and none is a comparison against the published UNIC numbers.
 
 % ============================================ RESULTS AND DISCUSSION (1st+2nd)
 \section{Results and Discussion}
@@ -472,49 +543,50 @@ checkpoints are retained on the project's durable volume.
   ybar, bar width=5.5pt,
   title={(a) box-regression losses (lower is better)},
   title style={font=\footnotesize},
-  symbolic x coords={R0,R1,R2,R3,R4},
+  symbolic x coords={Baseline,Aes,Unc,AUFE,{AUFE+R}},
   xtick=data,
-  ymin=0, ymax=0.10,
+  ymin=0, ymax=0.118,
   scaled y ticks=false,
   yticklabel style={/pgf/number format/.cd, fixed, precision=2},
   ylabel={loss}, ylabel style={font=\footnotesize},
   tick label style={font=\footnotesize},
-  legend style={font=\scriptsize, at={(0.98,0.98)}, anchor=north east,
+  legend style={font=\scriptsize, at={(0.5,0.99)}, anchor=north,
+                legend columns=-1,
+                /tikz/every even column/.append style={column sep=5pt},
                 draw=none, fill=none},
   ymajorgrids, grid style={gray!20},
 ]
 \addplot+[fill=blue!45, draw=blue!60!black]
-  coordinates {(R0,0.0848) (R1,0.0755) (R2,0.0784) (R3,0.0740) (R4,0.0765)};
+  coordinates {(Baseline,0.0848) (Aes,0.0755) (Unc,0.0784) (AUFE,0.0740) ({AUFE+R},0.0765)};
 \addplot+[fill=teal!45, draw=teal!60!black]
-  coordinates {(R0,0.0463) (R1,0.0417) (R2,0.0434) (R3,0.0406) (R4,0.0428)};
+  coordinates {(Baseline,0.0463) (Aes,0.0417) (Unc,0.0434) (AUFE,0.0406) ({AUFE+R},0.0428)};
 \legend{loss\_bbox, loss\_giou}
 \end{axis}
 \begin{axis}[
   at={(ax1.outer east)}, anchor=outer west, xshift=8mm,
   width=0.44\textwidth, height=4.6cm,
   ybar, bar width=9pt,
-  title={(b) ranking accuracy $\mathrm{Acc}_{1/5}$@0.90 (higher is better)},
+  title={(b) ranking accuracy $\mathrm{Acc}_{1/5}$ ($\epsilon = 0.90$), higher is better},
   title style={font=\footnotesize},
-  symbolic x coords={R0,R1,R2,R3,R4},
+  symbolic x coords={Baseline,Aes,Unc,AUFE,{AUFE+R}},
   xtick=data,
-  ymin=0.17, ymax=0.225,
-  ylabel={$\mathrm{Acc}_{1/5}$@.90}, ylabel style={font=\footnotesize},
+  ymin=17, ymax=22.5,
+  ylabel={$\mathrm{Acc}_{1/5}$ (\%)}, ylabel style={font=\footnotesize},
   tick label style={font=\footnotesize},
   ymajorgrids, grid style={gray!20},
 ]
 \addplot+[fill=orange!55, draw=orange!70!black]
-  coordinates {(R0,0.1891) (R1,0.1834) (R2,0.1977) (R3,0.2149) (R4,0.2092)};
-\draw[dashed, gray!60!black]
-  (axis cs:R0,0.1891) -- (axis cs:R4,0.1891);
+  coordinates {(Baseline,18.91) (Aes,18.34) (Unc,19.77) (AUFE,21.49) ({AUFE+R},20.92)};
 \end{axis}
 \end{tikzpicture}
 \caption{Headline results of the five-way ablation (GAICD init-view test
 split, 349 images, epoch 39). (a) Both box-regression losses improve for
-\emph{every} augmented variant; R3 (aesthetic$+$uncertainty) is best on both.
-(b) Ranking accuracy $\mathrm{Acc}_{1/5}$@IoU$0.90$ (Section~\ref{sec:prelim});
-the dashed line marks the R0 baseline. Every variant except the aesthetic-only
-R1 clears the baseline, and R3 is highest; R1's shortfall is $0.0057$, inside
-plausible single-seed noise (Section~\ref{sec:res-caveats}).}
+\emph{every} augmented variant. \textsc{AUFE} (aesthetic$+$uncertainty) is best on both.
+(b) Ranking accuracy $\mathrm{Acc}_{1/5}$ at IoU threshold $\epsilon = 0.90$,
+in percent (Section~\ref{sec:prelim}). Every variant except \textsc{Aes-only}
+exceeds \textsc{Baseline}, and \textsc{AUFE} is highest. The \textsc{Aes-only}
+shortfall is $0.57$ points, inside plausible single-seed noise
+(Section~\ref{sec:res-caveats}).}
 \label{fig:headline}
 \end{figure*}
 
@@ -528,24 +600,32 @@ common-scale metrics of Section~\ref{sec:prelim}, never from the total loss.
 \begin{table*}[t]
 \centering
 \caption{Five-way ablation on the GAICD init-view test split (349 images,
-checkpoint epoch~39). $\uparrow$ higher is better (ranking accuracy),
-$\downarrow$ lower is better (regression loss). Best value per column in
-\textbf{bold}. The four accuracy columns were mislabelled as a
-lower-is-better classification error in an earlier pass of this study;
-Section~\ref{sec:prelim} documents the correction. The total loss is
+checkpoint epoch~39). Ranking accuracies are percentages at the two IoU
+thresholds $\epsilon$ used by UNIC~\cite{unic2023} and GAIC~\cite{zeng2020gaic};
+$\uparrow$ higher is better, $\downarrow$ lower is better. Best value per column
+in \textbf{bold}. The five runs correspond to the configuration presets
+\texttt{R0}--\texttt{R4} and the checkpoint directories of the released code, in
+the order listed. The four accuracy columns were
+mislabelled as a lower-is-better classification error in an earlier pass of this
+study. Section~\ref{sec:prelim} documents the correction. The total loss is
 \emph{not} comparable across uncertainty-on/off runs (Section~\ref{sec:prelim}).}
 \label{tab:ablation}
-\begin{tabular}{lccccccccc}
+\begin{tabular}{llccccccccc}
 \toprule
-Run & aes & unc & rank & $\mathrm{Acc}_{1/5}$@.90 $\uparrow$ & $\mathrm{Acc}_{1/5}$@.85 $\uparrow$
-    & $\mathrm{Acc}_{1/10}$@.90 $\uparrow$ & $\mathrm{Acc}_{1/10}$@.85 $\uparrow$
-    & loss\_bbox $\downarrow$ & loss\_giou $\downarrow$ \\
+ & & \multicolumn{3}{c}{Components} & \multicolumn{2}{c}{$\mathrm{Acc}_{1/5}$ (\%) $\uparrow$}
+ & \multicolumn{2}{c}{$\mathrm{Acc}_{1/10}$ (\%) $\uparrow$}
+ & \multicolumn{2}{c}{Regression loss $\downarrow$} \\
+\cmidrule(lr){3-5} \cmidrule(lr){6-7} \cmidrule(lr){8-9} \cmidrule(lr){10-11}
+Configuration & Description & aes & unc & rank
+    & $\epsilon{=}0.90$ & $\epsilon{=}0.85$
+    & $\epsilon{=}0.90$ & $\epsilon{=}0.85$
+    & \texttt{bbox} & \texttt{giou} \\
 \midrule
-R0 & --      & --      & --      & 0.1891 & 0.4785 & 0.2579 & 0.5960 & 0.0848 & 0.0463 \\
-R1 & \checkmark & --   & --      & 0.1834 & 0.5415 & 0.2665 & 0.6734 & 0.0755 & 0.0417 \\
-R2 & --      & \checkmark & --   & 0.1977 & 0.5186 & 0.2722 & 0.6504 & 0.0784 & 0.0434 \\
-R3 & \checkmark & \checkmark & --& \textbf{0.2149} & \textbf{0.5645} & \textbf{0.2951} & \textbf{0.7192} & \textbf{0.0740} & \textbf{0.0406} \\
-R4 & \checkmark & \checkmark & \checkmark & 0.2092 & 0.5014 & 0.2808 & 0.6246 & 0.0765 & 0.0428 \\
+\textsc{Baseline} & UNIC, reproduced & --         & --         & --         & 18.91 & 47.85 & 25.79 & 59.60 & 0.0848 & 0.0463 \\
+\textsc{Aes-only} & $+$ aesthetic head & \checkmark & --         & --         & 18.34 & 54.15 & 26.65 & 67.34 & 0.0755 & 0.0417 \\
+\textsc{Unc-only} & $+$ uncertainty gate & --         & \checkmark & --         & 19.77 & 51.86 & 27.22 & 65.04 & 0.0784 & 0.0434 \\
+\textbf{\textsc{AUFE} (ours)} & $+$ both heads & \checkmark & \checkmark & --         & \textbf{21.49} & \textbf{56.45} & \textbf{29.51} & \textbf{71.92} & \textbf{0.0740} & \textbf{0.0406} \\
+\textsc{AUFE+Rank} & $+$ ranking loss & \checkmark & \checkmark & \checkmark & 20.92 & 50.14 & 28.08 & 62.46 & 0.0765 & 0.0428 \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -555,12 +635,12 @@ R4 & \checkmark & \checkmark & \checkmark & 0.2092 & 0.5014 & 0.2808 & 0.6246 & 
 
 The most consistent effect of the added signals is on where the boxes land.
 Every augmented variant beats the baseline on \emph{both} box-regression
-losses: relative to R0's $0.0848$ box loss and $0.0463$ GIoU loss, the
-aesthetic-only R1 reaches $0.0755/0.0417$, the uncertainty-only R2
-$0.0784/0.0434$, and their combination R3 the best values of
-$0.0740/0.0406$ --- reductions of $12.7\%$ and $12.3\%$ --- with the full
-model R4 close behind at $0.0765/0.0428$. The pattern is informative in two
-ways. It is \emph{additive}: R3 improves on both of its single-branch
+losses: relative to the $0.0848$ box loss and $0.0463$ GIoU loss of
+\textsc{Baseline}, \textsc{Aes-only} reaches $0.0755/0.0417$, \textsc{Unc-only}
+$0.0784/0.0434$, and their combination \textsc{AUFE} the best values of
+$0.0740/0.0406$, reductions of $12.7\%$ and $12.3\%$, with the full
+model \textsc{AUFE+Rank} close behind at $0.0765/0.0428$. The pattern is informative in two
+ways. It is \emph{additive}: \textsc{AUFE} improves on both of its single-branch
 parents, so the aesthetic descriptor and the uncertainty gate contribute
 partially independent localisation signal rather than duplicating one
 another. And it is \emph{unconditional}: there is no configuration in which
@@ -571,87 +651,181 @@ baseline forward pass (Section~\ref{sec:safety}), these gaps are attributable
 to the learned branches and not to initialisation or implementation
 differences.
 
-\subsection{Ranking accuracy improves alongside localisation --- no trade-off}
+\subsection{Ranking accuracy improves alongside localisation, with no trade-off}
 \label{sec:res-tradeoff}
 
 The second finding revises a claim from an earlier pass of this study. Read
 under the correct, higher-is-better identity (Section~\ref{sec:prelim}),
 ranking accuracy improves in \emph{nearly} every configuration, not only the
 aesthetic-only one. Every uncertainty-bearing variant beats the baseline on
-all four accuracy operating points: R2
-($0.1977$/$0.5186$/$0.2722$/$0.6504$), R3
-($0.2149$/$0.5645$/$0.2951$/$0.7192$), and R4
-($0.2092$/$0.5014$/$0.2808$/$0.6246$) all exceed R0's
-$0.1891$/$0.4785$/$0.2579$/$0.5960$ on $\mathrm{Acc}_{1/5}$@$.90$,
-$\mathrm{Acc}_{1/5}$@$.85$, $\mathrm{Acc}_{1/10}$@$.90$,
-$\mathrm{Acc}_{1/10}$@$.85$ respectively. R3 --- aesthetic and uncertainty
-together --- is in fact the best configuration on \emph{all six} metrics in
+all four accuracy operating points: \textsc{Unc-only}
+($19.77$/$51.86$/$27.22$/$65.04$), \textsc{AUFE}
+($21.49$/$56.45$/$29.51$/$71.92$), and \textsc{AUFE+Rank}
+($20.92$/$50.14$/$28.08$/$62.46$) all exceed the
+\textsc{Baseline} scores
+$18.91$/$47.85$/$25.79$/$59.60$ on $\mathrm{Acc}_{1/5}\,(\epsilon{=}0.90)$,
+$\mathrm{Acc}_{1/5}\,(\epsilon{=}0.85)$, $\mathrm{Acc}_{1/10}\,(\epsilon{=}0.90)$,
+$\mathrm{Acc}_{1/10}\,(\epsilon{=}0.85)$ respectively. \textsc{AUFE}, aesthetic and uncertainty
+together, is in fact the best configuration on \emph{all six} metrics in
 Table~\ref{tab:ablation}, localisation and ranking alike. The one exception
-is the aesthetic-only variant R1, which clears the baseline on three of the
-four accuracy columns but trails by $0.0057$ on the strictest operating
-point, $\mathrm{Acc}_{1/5}$@$0.90$ ($0.1834$ vs.\ $0.1891$) --- a gap we do
+is \textsc{Aes-only}, which clears the baseline on three of the
+four accuracy columns but trails by $0.57$ points on the strictest operating
+point, $\mathrm{Acc}_{1/5}\,(\epsilon{=}0.90)$ ($18.34$ vs.\ $18.91$), a gap we do
 not treat as a real effect, since it rests on a single training run and is
 well within plausible seed-to-seed noise (Section~\ref{sec:res-caveats}).
 
-This overturns the trade-off an earlier pass of this study reported, which
-had read these same four columns under the upstream codebase's inherited,
-lower-is-better \texttt{class\_error} naming (Section~\ref{sec:prelim}). The
-gate of Eq.~\eqref{eq:gate} was, on that reading, a plausible mechanism for a
-cost: down-weighting tokens the model distrusts could in principle starve
-the score head of features it needs. The corrected numbers do not support
-that story --- if anything, the gate's suppression of unreliable tokens
-appears to help the score head as much as it helps box regression,
-consistent with both signals estimating a common notion of ``how trustworthy
-is this imagined region'' that benefits composition ranking directly, not
-only box placement. We do not, on a single seed, claim the gate is
-unconditionally beneficial to classification; we claim only that the
-evidence for a cost, which we previously reported, does not survive a
-correct reading of the metric.
+This overturns the trade-off an earlier pass of this study reported under the
+mislabelled metric (Section~\ref{sec:prelim}): with the columns read correctly,
+the gate of Eq.~\eqref{eq:gate} carries no visible cost. If anything, its
+suppression of unreliable tokens appears to help the score head as much as it
+helps box regression, consistent with both signals estimating a common notion
+of ``how trustworthy is this imagined region'' that benefits composition
+ranking directly, not only box placement. We do not, on a single seed, claim
+the gate is unconditionally beneficial to classification, only that the
+evidence for a cost we previously reported does not survive a correct reading
+of the metric.
 
 \subsection{Why the total loss goes negative, and what the head learns}
 \label{sec:res-mechanism}
 
 Practitioners reproducing this recipe will observe the total training loss of
 the uncertainty-bearing runs crossing zero and stabilising at around $-3$
-(final validation totals: R2 $\approx -3.08$, R3 $\approx -2.55$, R4
-$\approx -2.57$, against R0 $\approx 1.03$). This is not divergence. The
+(final validation totals: \textsc{Unc-only} $\approx -3.08$, \textsc{AUFE}
+$\approx -2.55$, \textsc{AUFE+Rank} $\approx -2.57$, against \textsc{Baseline}
+$\approx 1.03$). This is not divergence. The
 heteroscedastic term $e^{-s_i} r_i + s_i$ of Eq.~\eqref{eq:lau} is negative
-for any location where $s_i < 0$, and $s_i^\star = \log r_i$ \emph{[derived]}
-is negative precisely where the residual is small --- that is, wherever the
-extrapolation is good. A predominantly negative loss therefore signals that
+wherever $r_i < -s_i e^{s_i}$; at the stationary point $s_i^\star = \log r_i$
+\emph{[derived]} it equals $1 + \log r_i$, negative for every
+$r_i < e^{-1} \approx 0.368$, and $s_i^\star$ is itself negative precisely where
+the residual is small, that is, wherever the extrapolation is good. Our runs sit
+well inside that regime: the residuals implied by the measured token losses are
+of order $5\times10^{-2}$. A predominantly negative loss therefore signals that
 most border locations have small residuals and the head has learned to say
-so; the correct response is to compare runs on the common-scale metrics, as
+so. The correct response is to compare runs on the common-scale metrics, as
 done throughout this section, and never on the raw totals. The stationary
 point also explains why the gate is well-posed at all: since the head
 converges toward the log-residual, the quantity driving the gate is an
 annotation-free estimate of the extrapolation error itself, obtained without
 any supervision beyond the loss the system already computes.
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/heatmaps_R3/montage.png}
+\caption{Predicted uncertainty $s_i$ on the extrapolated border, for the first
+six GAICD test images in dataset order --- no selection was applied --- under the
+\textsc{AUFE} configuration (checkpoint at epoch~39). Each
+panel shows the input image at the centre, bounded by the grey dashed line; the
+surrounding ring is the $20\%$-per-side region the neck extrapolates, coloured
+by $s_i$ (brighter $=$ larger predicted log-variance). The red rectangle is the
+top-1 predicted crop, drawn in the same outpaint-canvas coordinates the model
+regresses in: where it crosses the grey line it recommends a view extending
+beyond the original image, which is the unbounded setting this work targets. In
+all eight images we rendered, the top-1 crop crosses at least one border, by up
+to $5.4\%$ of the canvas. The ring is registered at the resolution of the
+outpaint grid on which $s_i$ is defined and upsampled for display, so the
+alignment is grid-accurate rather than pixel-exact. Qualitatively the head
+assigns its largest $s_i$ to borders that continue high-frequency,
+structure-rich content, such as the specular sun trail on the right of the third
+panel, and its smallest to borders continuing flat sky or water.}
+\label{fig:unc-heatmap}
+\end{figure*}
+
+\subsection{Where the variants agree, and where they differ}
+\label{sec:res-agreement}
+
+The gains in Table~\ref{tab:ablation} are real but small, and it is fair to ask
+what they look like as pictures. They look like almost nothing, and we think
+saying so plainly is more useful than a figure implying otherwise.
+
+To quantify the point we measured a statistic of our own, outside the benchmark
+suite: the IoU between each run's top-1 crop and the single highest-MOS ground
+truth, averaged over all $349$ test images (Table~\ref{tab:meaniou}). The five
+configurations span $0.0081$ IoU end to end, and \textsc{AUFE} exceeds
+\textsc{Baseline} by $0.0008$ --- on one seed, that is noise, and we do not
+claim it as an improvement. Note what this statistic ignores: it compares
+against \emph{one} ground-truth crop and applies no threshold, whereas
+$\mathrm{Acc}_{K/N}$ asks whether the top-1 box lands within a threshold of any
+of the top-$N$ human-preferred crops. The two are different lenses on the same
+predictions, and the variants separate under the second while tying under the
+first.
+
+\begin{table}[t]
+\centering
+\caption{Mean IoU between the top-1 predicted crop and the highest-MOS ground
+truth, over all $349$ test images. Our own statistic, not a GAIC benchmark
+metric. The variants tie: read alongside Table~\ref{tab:ablation}, not
+instead of it.}
+\label{tab:meaniou}
+\begin{tabular}{lcc}
+\toprule
+Configuration & Mean IoU & Median IoU \\
+\midrule
+\textsc{Baseline}    & 0.7972 & 0.7966 \\
+\textsc{Aes-only}    & \textbf{0.7992} & 0.7990 \\
+\textsc{Unc-only}    & 0.7956 & 0.7963 \\
+\textsc{AUFE}        & 0.7980 & \textbf{0.7995} \\
+\textsc{AUFE+Rank}   & 0.7911 & 0.7975 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fig.~\ref{fig:qualitative} therefore shows the opposite of a highlight reel.
+We ranked all $349$ test images by \emph{disagreement} --- the smallest
+pairwise IoU among the five runs' top-1 crops --- and drew the five most
+contested. The selection rule is deliberately blind to which run is correct, so
+the rows are the hardest cases rather than the most flattering ones, and the
+outcome is accordingly mixed. No configuration wins more than twice.
+\textsc{AUFE+Rank} takes the best crop in rows~3 and~4 yet collapses in rows~1
+and~2, discarding in row~1 the foreground trail of footprints that the ground
+truth keeps ($\mathrm{IoU}=0.30$, against $0.78$ for \textsc{AUFE});
+\textsc{Baseline} is best in row~5; and \textsc{AUFE}, our strongest
+configuration in Table~\ref{tab:ablation}, only ties for best in row~1. On the
+remaining $344$ images the variants largely agree. The honest reading is that
+the added signals move the decision on a contested minority and leave the rest
+untouched, which is what a recipe-level change should be expected to do, and
+which is consistent with aggregate margins of a few points rather than tens.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/comparison/comparison_disagreement.png}
+\caption{The five GAICD test images on which the variants disagree most,
+selected by smallest pairwise IoU among their top-1 crops --- a rule blind to
+which configuration is right. Columns: the input with the init view outlined
+(grey dashed) inside the $20\%$ extrapolation ring, the top-1 crop of each
+configuration, and the highest-MOS ground truth. Grey areas fall outside the
+original photograph. Numbers are IoU against that ground truth. No
+configuration dominates on this contested subset: \textsc{AUFE+Rank} is best in
+rows~3 and~4 but worst in rows~1 and~2, \textsc{Baseline} is best in row~5, and
+\textsc{AUFE} only ties for best in row~1. These are the hardest five of $349$
+images, not representative ones; on the rest the five crops are nearly
+identical, as Table~\ref{tab:meaniou} quantifies.}
+\label{fig:qualitative}
+\end{figure*}
+
 \subsection{Caveats and pending measurements}
 \label{sec:res-caveats}
 
 Several caveats bound our claims. First, all comparisons rest on a single
-training run per configuration; the orderings are consistent across all six
-common-scale columns of Table~\ref{tab:ablation}, but confidence intervals
-require repeated seeds, which we have not run
-(\TODO{$\geq 3$ seeds per configuration with mean $\pm$ std}); this is also
-why we do not treat R1's $0.0057$ shortfall on $\mathrm{Acc}_{1/5}$@$0.90$ as
+training run per configuration. The orderings are consistent across all six
+common-scale columns of Table~\ref{tab:ablation}, but we report no confidence
+intervals, and every margin below should be read with that in mind. This is also
+why we do not treat the $0.57$-point shortfall of \textsc{Aes-only} on
+$\mathrm{Acc}_{1/5}\,(\epsilon{=}0.90)$ as
 a real cost (Section~\ref{sec:res-tradeoff}). Second, generalisation beyond
-GAICD is untested (\TODO{FLMS cross-dataset evaluation of R0 and R4, no
-re-training}), and the claim that $s_i$ concentrates on structure-rich
-truncations remains qualitative conjecture until visualised (\TODO{$s_i$
-heatmaps overlaid on extrapolated borders}). Third, the study inherits the
-init-view subset ($1{,}939/349$) from the upstream loader; we have not
+GAICD is untested; we evaluate on no second dataset. The claim that $s_i$
+concentrates on structure-rich truncations
+is supported qualitatively by Fig.~\ref{fig:unc-heatmap}, but on six test images
+from a single run, and at the outpaint grid's own resolution rather than by
+pixel-exact registration; it therefore remains an observation, not a
+measurement. Third, the study inherits the
+init-view subset ($1{,}939/349$) from the upstream loader. We have not
 verified that this subset's MOS distribution matches full GAICD. Fourth, the
-aesthetic teacher is used off-distribution at patch granularity; the R1
+aesthetic teacher is used off-distribution at patch granularity. The \textsc{Aes-only}
 result suggests the signal is nonetheless useful, but a teacher trained
-natively per-patch might behave differently. Finally, a source-code audit of
-the upstream evaluator (Section~\ref{sec:prelim}) found that the four fields
-we had read as a lower-is-better classification error are in fact
-$\mathrm{Acc}_{1/5}$/$\mathrm{Acc}_{1/10}$ ranking accuracy; every number in
-Table~\ref{tab:ablation} is unchanged from our executed runs, only the
-column identity and direction are corrected, and we report the correction
-here rather than silently revising the claim.
+natively per-patch might behave differently. Finally, every accuracy number in
+Table~\ref{tab:ablation} follows the metric-identity correction of
+Section~\ref{sec:prelim}: the values are unchanged from our executed runs, only
+the column identity and direction were corrected.
 
 % ===================================================== CONCLUSION (4th) ========
 \section{Conclusion}
@@ -659,9 +833,9 @@ here rather than silently revising the claim.
 
 Treating every extrapolated border location as equally reliable is a
 simplification that unbounded cropping inherits from its loss design, not a
-necessity. We showed that two small heads, a gate, and a ranking term ---
-inserted at a single point, identity-initialised so that training starts at
-the unmodified UNIC baseline --- consistently improve localisation on GAICD
+necessity. We showed that two small heads, a gate, and a ranking term
+(inserted at a single point, identity-initialised so that training starts at
+the unmodified UNIC baseline) consistently improve localisation on GAICD
 (box loss $-12.7\%$, GIoU loss $-12.3\%$ at best) and, once the benchmark's
 own $\mathrm{Acc}_{1/5}$/$\mathrm{Acc}_{1/10}$ ranking-accuracy columns are
 read under their correct identity (Section~\ref{sec:prelim}), improve
@@ -670,12 +844,35 @@ configuration is best on all six metrics we measure, and we find no evidence
 for the localisation--classification trade-off an earlier, mislabelled
 reading of this same data had reported. The heteroscedastic head converges
 to an annotation-free estimate of the extrapolation error, and its negative
-training totals are a property of the objective, not a failure mode. Future
-work targets the remaining pending evidence: multi-seed confidence intervals
-(needed in particular to confirm R1's small shortfall on
-$\mathrm{Acc}_{1/5}$@$0.90$ is noise), FLMS cross-dataset evaluation,
-qualitative uncertainty heatmaps, and a natively per-patch aesthetic teacher
-to replace the off-distribution distillation.
+training totals are a property of the objective, not a failure mode.
+
+We are deliberate about what this contribution is. Two linear heads, a gate,
+and a pairwise term, inserted without touching the extractor or the decoder,
+are a training recipe: the evidence here supports that recipe, not a claim of
+architectural novelty. Lifting the work beyond that level requires two
+independent things, and we separate them because they are often conflated.
+
+The first is \emph{breadth of evidence}, which strengthens the present claim
+without changing its nature: at least three seeds per configuration with
+significance testing rather than the single run reported here; evaluation on a
+second benchmark, such as FLMS, without re-training, to show the gain is not a
+GAICD artefact; a run on full GAICD rather than the inherited init-view subset,
+so the numbers sit directly beside the published GAIC~\cite{zeng2020gaic} and
+UNIC~\cite{unic2023} figures; and a quantitative test of the border-structure
+correlation that Fig.~\ref{fig:unc-heatmap} currently shows only qualitatively,
+for instance by regressing $s_i$ against an edge-density or spectral statistic
+of the truncated region.
+
+The second is a \emph{change in kind}. The gate demonstrates that a
+per-location reliability estimate is useful once it exists, but it still
+consumes a feature map produced by an extrapolator that treats every missing
+location identically. The natural next step is to make the extrapolator itself
+uncertainty-aware, so that $s_i$ conditions how the border is imagined rather
+than only how much the decoder trusts it afterwards; and to replace the
+off-distribution whole-image teacher with one trained natively per patch, which
+would remove the largest interpretive caveat on the aesthetic branch. Those are
+architectural questions, not loss-engineering ones, and they are what would
+justify a stronger claim than the one we make here.
 
 % ===================================================== REFERENCES (9th) ========
 \bibliographystyle{IEEEtran}

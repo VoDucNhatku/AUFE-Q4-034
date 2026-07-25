@@ -60,6 +60,94 @@
   note      = {VERIFIED 2026-07-20 (CrossRef).}
 }
 
+@inproceedings{girshick2015fastrcnn,
+  author    = {Girshick, Ross},
+  title     = {Fast {R-CNN}},
+  booktitle = {Proceedings of the IEEE International Conference on Computer
+               Vision (ICCV)},
+  pages     = {1440--1448},
+  year      = {2015},
+  doi       = {10.1109/ICCV.2015.169},
+  note      = {Source of the smooth-$\ell_1$ (Huber) regression loss.
+               VERIFIED 2026-07-23 (CrossRef).}
+}
+
+@inproceedings{rezatofighi2019giou,
+  author    = {Rezatofighi, Hamid and Tsoi, Nathan and Gwak, JunYoung and
+               Sadeghian, Amir and Reid, Ian and Savarese, Silvio},
+  title     = {Generalized Intersection over Union: A Metric and a Loss for
+               Bounding Box Regression},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and
+               Pattern Recognition (CVPR)},
+  pages     = {658--666},
+  year      = {2019},
+  doi       = {10.1109/CVPR.2019.00075},
+  note      = {VERIFIED 2026-07-23 (CrossRef).}
+}
+
+@inproceedings{he2022mae,
+  author    = {He, Kaiming and Chen, Xinlei and Xie, Saining and Li, Yanghao and
+               Doll{\'a}r, Piotr and Girshick, Ross},
+  title     = {Masked Autoencoders Are Scalable Vision Learners},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and
+               Pattern Recognition (CVPR)},
+  pages     = {15979--15988},
+  year      = {2022},
+  doi       = {10.1109/CVPR52688.2022.01553},
+  note      = {Masked image modelling; the design UNIC's feature-extrapolation
+               neck follows. VERIFIED 2026-07-23 (CrossRef).}
+}
+
+@inproceedings{lee2019pairwise,
+  author    = {Lee, Jun-Tae and Kim, Chang-Su},
+  title     = {Image Aesthetic Assessment Based on Pairwise Comparison --- A
+               Unified Approach to Score Regression, Binary Classification, and
+               Personalization},
+  booktitle = {Proceedings of the IEEE/CVF International Conference on
+               Computer Vision (ICCV)},
+  pages     = {1191--1200},
+  year      = {2019},
+  doi       = {10.1109/ICCV.2019.00128},
+  note      = {Pairwise-comparison precedent for aesthetic ranking supervision.
+               VERIFIED 2026-07-23 (CrossRef).}
+}
+
+@misc{tang2026aestheticfield,
+  author       = {Tang, Sheyang and Shafiee Sarvestani, Armin and Xu, Jialu and
+                  Xu, Xiaoyu and Wang, Zhou},
+  title        = {Aesthetic Camera Viewpoint Suggestion with 3D Aesthetic Field},
+  howpublished = {arXiv preprint arXiv:2602.20363},
+  year         = {2026},
+  note         = {Submitted 23 Feb 2026; preprint, not peer-reviewed at the time
+                  of writing. Precedent for distilling an intermediate layer of a
+                  pretrained aesthetic teacher into a compact 32-d embedding.
+                  VERIFIED 2026-07-23 (arXiv API).}
+}
+
+@inproceedings{murray2012ava,
+  author    = {Murray, Naila and Marchesotti, Luca and Perronnin, Florent},
+  title     = {{AVA}: A Large-Scale Database for Aesthetic Visual Analysis},
+  booktitle = {Proceedings of the IEEE Conference on Computer Vision and
+               Pattern Recognition (CVPR)},
+  pages     = {2408--2415},
+  year      = {2012},
+  doi       = {10.1109/CVPR.2012.6247954},
+  note      = {Training data of the aesthetic head we distil from.
+               VERIFIED 2026-07-23 (CrossRef).}
+}
+
+@misc{schuhmann2022aestheticpredictor,
+  author       = {Schuhmann, Christoph},
+  title        = {Improved Aesthetic Predictor
+                  (\texttt{sac+logos+ava1-l14-linearMSE})},
+  howpublished = {\url{https://github.com/christophschuhmann/improved-aesthetic-predictor}},
+  year         = {2022},
+  note         = {Code release, no accompanying peer-reviewed paper: a linear
+                  MLP head on CLIP ViT-L/14 embeddings, trained on SAC, logos
+                  and AVA1. Repository and checkpoint reachable, VERIFIED
+                  2026-07-23.}
+}
+
 @inproceedings{radford2021clip,
   author    = {Radford, Alec and Kim, Jong Wook and Hallacy, Chris and
                Ramesh, Aditya and Goh, Gabriel and Agarwal, Sandhini and

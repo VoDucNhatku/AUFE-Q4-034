@@ -42,6 +42,8 @@ Entry points:
   modal run ...::precompute --limit 0           # teacher maps on GPU
   modal run ...::train --run-name R0 --preset R0 [--epochs 40] [--gpu A10G]
   modal run ...::evaluate --run-name R0
+  modal run ...::heatmap --run-name R3          # s_i ring + predicted crop box
+  modal run ...::comparison --num-images 4      # per-run crops, side by side
   modal run ...::smoke                          # 20-step pipeline check (~$0.1)
 
 Ablation presets = plan matrix (034-new-plan.md §"ablation"):
@@ -175,16 +177,101 @@ def train(run_name: str, preset: str = "R4", epochs: int = 40, extra_args: str =
     _train_epochs(run_name, preset, epochs, extra)
 
 
+def _switches_from_checkpoint(ckpt_path: str) -> list[str]:
+    """Recover the ablation switches the run was TRAINED with.
+
+    Taking them from a CLI default instead is a silent-wrong-answer footgun:
+    AUFEHeads is constructed regardless of the switches, so an R0 checkpoint
+    loads cleanly into an enable_unc=1 model and then evaluates through a
+    forward pass (u = sigma(4)*z) that the run never trained with. train_q4
+    stores vars(args) in the checkpoint precisely so this is recoverable.
+    """
+    import torch
+    a = torch.load(ckpt_path, map_location="cpu", weights_only=False)["args"]
+    return ["--enable_aes", str(int(a["enable_aes"])),
+            "--enable_unc", str(int(a["enable_unc"])),
+            "--rank_coef", str(a["rank_coef"])]
+
+
 @app.function(image=image, gpu="A10G", volumes=VOLUMES, timeout=2 * 3600)
-def evaluate(run_name: str, preset: str = "R4"):
+def evaluate(run_name: str, preset: str = ""):
+    """Evaluate a trained run. The config is read from the checkpoint itself;
+    --preset only overrides it if you explicitly pass one."""
     out_dir = f"/vol/checkpoints/{run_name}"
+    ckpt = f"{out_dir}/checkpoint.pth"
+    switches = PRESETS[preset] if preset else _switches_from_checkpoint(ckpt)
+    print(f"[eval] {run_name} switches: {' '.join(switches)}"
+          f"{' (from --preset ' + preset + ')' if preset else ' (from checkpoint)'}")
     cmd = [sys.executable, "-m", "UNIC_Q4.train_q4",
-           *BASE_ARGS, *PRESETS[preset],
+           *BASE_ARGS, *switches,
            "--output_dir", out_dir,
-           "--resume", f"{out_dir}/checkpoint.pth",
+           "--resume", ckpt,
            "--eval"]
     _run(cmd)
     vol.commit()
+
+
+@app.function(image=image, gpu="A10G", volumes=VOLUMES, timeout=3600)
+def heatmap(run_name: str = "R3", preset: str = "R3",
+            num_images: int = 8, alpha: float = 0.55,
+            paper_mode: bool = True):
+    """s_i heatmaps REGISTERED onto the extrapolated border ring (paper figure).
+
+    Places the init view inside the outpaint grid's inner rectangle, colours
+    only the surrounding extrapolated ring by s_i, and draws the top-1
+    predicted crop on the same canvas — so a crop reaching past the image
+    border is visibly reaching into the ring. This is the figure the caveats
+    section asks for ("s_i heatmaps overlaid on extrapolated borders").
+    Registration is at the feature-grid resolution the outpaint grid is
+    defined on, not pixel-exact. (Absorbs the deleted visualize_q4.py.)
+
+    Needs an enable_unc run (R2/R3/R4); default R3 (= AUFE, best overall).
+    Output PNGs + montage land on the Volume at /vol/heatmaps/<run_name>/."""
+    assert preset in PRESETS, f"preset must be one of {list(PRESETS)}"
+    assert preset in {"R2", "R3", "R4"}, \
+        f"preset {preset} has enable_unc=0 -> s_i is identically 0; use R2/R3/R4"
+    out_dir = f"/vol/checkpoints/{run_name}"
+    save_dir = f"/vol/heatmaps/{run_name}"
+    cmd = [sys.executable, "-m", "UNIC_Q4.make_heatmap",
+           *BASE_ARGS, *PRESETS[preset],
+           "--resume", f"{out_dir}/checkpoint.pth",
+           "--hm_out_dir", save_dir,
+           "--num_images", str(num_images),
+           "--alpha", str(alpha)]
+    if paper_mode:
+        cmd.append("--paper_mode")
+    _run(cmd)
+    vol.commit()
+    print(f"[heatmap] saved to Volume unic-q4:{save_dir} — fetch locally with:")
+    print(f"  mkdir paper/figures/heatmaps_{run_name}  # dest must EXIST first")
+    print(f"  modal volume get unic-q4 /heatmaps/{run_name} paper/figures/heatmaps_{run_name}")
+
+
+@app.function(image=image, gpu="A10G", volumes=VOLUMES, timeout=2 * 3600)
+def comparison(num_images: int = 4, scan_images: int = 60,
+               runs: str = "R0:0:0:Baseline,R1:1:0:Aes-only,"
+                           "R2:0:1:Unc-only,R3:1:1:AUFE,R4:1:1:AUFE+Rank"):
+    """Qualitative side-by-side of the ablation variants (paper figure).
+
+    One row per test image, one column per run, in the layout the cropping
+    literature uses. Columns are OUR runs only — we hold no weights for
+    external methods, so none are drawn. Loads each checkpoint in turn, so
+    cost scales with the number of runs.
+
+    Output: /vol/comparison/comparison.png on the durable Volume."""
+    save_dir = "/vol/comparison"
+    cmd = [sys.executable, "-m", "UNIC_Q4.make_comparison",
+           *BASE_ARGS,
+           "--ckpt_root", "/vol/checkpoints",
+           "--runs", runs,
+           "--cmp_out", save_dir,
+           "--num_images", str(num_images),
+           "--scan_images", str(scan_images)]
+    _run(cmd)
+    vol.commit()
+    print(f"[comparison] saved to Volume unic-q4:{save_dir} — fetch with:")
+    print("  mkdir paper/figures/comparison   # dest must EXIST first")
+    print("  modal volume get unic-q4 /comparison paper/figures/comparison")
 
 
 @app.function(image=image, gpu="A10G", volumes=VOLUMES, timeout=3600)

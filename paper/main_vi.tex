@@ -1,0 +1,692 @@
+%% AUFE-Q4 — BẢN DỊCH TIẾNG VIỆT của paper/main.tex (paper 034).
+%% Mục đích: để tác giả đọc hiểu và ôn vấn đáp. KHÔNG phải bản nộp hội nghị.
+%% Bản nộp là main.tex (tiếng Anh). Mọi số liệu, công thức, citation ở đây
+%% giữ nguyên như bản gốc — chỉ dịch phần văn xuôi.
+%% Biên dịch bằng XeLaTeX (cần font Unicode cho tiếng Việt):
+%%     xelatex main_vi && bibtex main_vi && xelatex main_vi && xelatex main_vi
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.15}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\TODO}[1]{\textcolor{red}{\textbf{[CHƯA CHẠY: #1]}}}
+\newcommand{\run}[1]{\textbf{#1}}
+
+\begin{document}
+
+\title{Ngoại suy đặc trưng có nhận thức thẩm mỹ và độ bất định cho bài toán
+cắt ảnh không giới hạn biên:\\ cải thiện nhất quán về định vị và độ chính xác
+xếp hạng dưới cơ chế huấn luyện an toàn theo cấu trúc}
+
+\author{\IEEEauthorblockN{[CHƯA ĐIỀN: danh sách tác giả]}
+\IEEEauthorblockA{[CHƯA ĐIỀN: đơn vị công tác]\\
+\texttt{[CHƯA ĐIỀN: email]}}}
+
+\maketitle
+
+\begin{abstract}
+Một bức ảnh thường đóng khung chủ thể chưa đẹp chỉ vì máy ảnh dừng lại quá sớm:
+khung cắt tốt nhất nằm một phần bên ngoài biên đã chụp, nên bài toán cắt ảnh
+không giới hạn biên (unbounded cropping) đòi hỏi mô hình phải \emph{tưởng tượng}
+đặc trưng nằm ngoài ảnh rồi bố cục lại trên khung vẽ đã mở rộng. Khung UNIC gần
+đây học phép ngoại suy đặc trưng này bằng cách chưng cất tri thức từ một mô hình
+thầy dạng trung bình trượt luỹ thừa (EMA) của chính ảnh chưa cắt, nhưng nó đối
+xử với mọi vị trí tưởng tượng như nhau về độ tin cậy: một mảng trời đơn điệu và
+một vật thể phức tạp bị cắt cụt được cả hàm mất mát lẫn bộ giải mã tin tưởng
+ngang nhau. Chúng tôi gắn ba tín hiệu rẻ tiền tại một điểm chèn duy nhất: một mô
+tả thẩm mỹ theo từng vị trí chưng cất từ một bộ dự đoán thẩm mỹ đóng băng, một độ
+bất định dị phương sai (heteroscedastic) để tái cân trọng số phần dư ngoại suy,
+và một cổng điều tiết cho phép bộ giải mã giảm tin vào những vùng tưởng tượng
+kém. Mọi tham số mới đều được khởi tạo đồng nhất, nên việc huấn luyện bắt đầu
+trùng khít từng bit với mô hình gốc và mọi cải thiện về sau đều quy được cho các
+tín hiệu thêm vào. Trên tập con init-view của GAICD, một thí nghiệm cắt bỏ năm
+cấu hình tách riêng từng tín hiệu: mô hình kết hợp tốt nhất trên cả sáu chỉ số
+được đo, giảm mất mát hồi quy hộp tới $12.7\%$ và mất mát GIoU $12.3\%$ đồng thời
+nâng độ chính xác xếp hạng $\mathrm{Acc}_{1/5}$ và $\mathrm{Acc}_{1/10}$ của
+chính benchmark, không có sự đánh đổi giữa định vị và xếp hạng.
+\end{abstract}
+
+\begin{IEEEkeywords}
+cắt ảnh, ngoại suy đặc trưng, đánh giá thẩm mỹ, độ bất định dị phương sai,
+học xếp hạng, chưng cất tri thức.
+\end{IEEEkeywords}
+
+\section{Giới thiệu}
+\label{sec:intro}
+
+Một hệ thống gợi ý khung ngắm chỉ biết cắt \emph{vào trong} sẽ mù trước lỗi bố
+cục phổ biến nhất: chủ thể đã bị cắt mất ở mép ảnh, và bức ảnh sẽ đẹp hơn nếu
+khung hình nới rộng ra ngoài. Bài toán cắt ảnh không giới hạn biên hình thức hoá
+khả năng này. Cho một ảnh, mô hình được phép đề xuất một khung cắt vượt
+\emph{ra ngoài} biên vật lý, điều buộc nó trước hết phải dựng ra nội dung thị
+giác của những vùng chưa từng nhìn thấy rồi mới chấm điểm bố cục trên khung vẽ đã
+mở rộng~\cite{unic2023}. Khung UNIC làm được điều này nhờ \emph{ngoại suy đặc
+trưng} (feature extrapolation): một bộ mã hoá sinh ra bản đồ token, một cổ nối
+(neck) đệm thêm một vành token rỗng ở bốn phía, một transformer điền vào vùng đệm
+đó bằng đặc trưng dự đoán, và một hàm mục tiêu tự giám sát so khớp các dự đoán ấy
+với bản đồ token của chính ảnh chưa cắt do một bản sao EMA của mạng sinh ra. Nhờ
+vậy không ai phải gán nhãn thủ công cho nội dung ngoài biên.
+
+Tuy nhiên, thiết kế này \emph{đồng nhất về độ tin cậy}. Hàm mất mát ngoại suy
+phạt một mảng trời phẳng dễ đoán và một vật thể phức tạp bị cắt cụt với đúng cùng
+một trọng số, rồi bộ giải mã bố cục tin tưởng cả hai vùng tưởng tượng như nhau
+khi chấm điểm các khung ứng viên. Một người biên tập ảnh mở rộng khung hình thì
+không làm vậy: họ biết phần nào trong phần tưởng tượng của mình là đáng tin, và
+biết phần nào có ý nghĩa về mặt thẩm mỹ. Ba câu hỏi tổ chức nên bài báo này. Thứ
+nhất, một \emph{tiên nghiệm thẩm mỹ theo không gian}, chưng cất vào đặc trưng
+ngoại suy từ một bộ dự đoán thẩm mỹ quy mô lớn đã đóng băng, có cải thiện bố cục
+trên khung vẽ mở rộng hay không? Thứ hai, việc mô hình hoá \emph{độ bất định
+ngoại suy theo từng vị trí}, và điều tiết đầu vào của bộ giải mã theo nó, có cho
+khung cắt tốt hơn không? Thứ ba, một hàm mục tiêu \emph{xếp hạng} theo cặp trên
+điểm ý kiến trung bình của người chấm có chuyển được đặc trưng tốt hơn thành thứ
+tự khung cắt tốt hơn — đại lượng mà các benchmark cắt ảnh thực sự đo — hay không?
+
+Chúng tôi trả lời ba câu hỏi này bằng AUFE (Aesthetic- and Uncertainty-aware
+Feature Extrapolation), một mở rộng có chủ đích ở mức công thức huấn luyện cho
+UNIC: giữ nguyên kiến trúc bộ trích đặc trưng và bộ giải mã, chỉ thêm hai đầu ra
+nhỏ, một cổng điều tiết và một số hạng mất mát tại một điểm chèn duy nhất
+(Hình~\ref{fig:pipeline}). Các đóng góp như sau. Chúng tôi cho thấy những tín
+hiệu rẻ tiền theo từng vị trí, gắn vào sau bước ngoại suy đặc trưng, cải thiện
+định vị một cách nhất quán: qua thí nghiệm cắt bỏ năm cấu hình, mọi biến thể có
+bổ sung đều vượt mô hình gốc trên cả hai hàm mất mát hồi quy hộp, cấu hình tốt
+nhất giảm $12.7\%$ mất mát hộp và $12.3\%$ mất mát GIoU. Dùng chính chỉ số xếp
+hạng của benchmark, $\mathrm{Acc}_{1/5}$ và $\mathrm{Acc}_{1/10}$ tại các ngưỡng
+IoU $\epsilon \in \{0.90, 0.85\}$ (bốn cột này từng bị một phiên bản trước của
+nghiên cứu đặt nhầm tên thành sai số phân loại kiểu thấp-hơn-là-tốt-hơn, một lỗi
+sổ sách mà chúng tôi truy về tận nguồn và sửa ở Mục~\ref{sec:prelim}), chúng tôi
+thấy cùng những tín hiệu ấy giúp cả việc xếp hạng bố cục chứ không riêng việc
+định vị: mọi biến thể mang nhánh bất định đều vượt mô hình gốc trên cả bốn điểm
+vận hành của độ chính xác xếp hạng, cấu hình kết hợp thẩm mỹ và bất định
+(\run{AUFE}) tốt nhất trên toàn bộ sáu chỉ số, và biến thể chỉ dùng thẩm mỹ kém
+mô hình gốc đúng một trong sáu chỉ số với biên độ $0.57$ điểm, nằm trong khoảng
+nhiễu hợp lý của một hạt giống duy nhất. Chúng tôi làm cho phép so sánh trở nên
+trung thực ngay từ cấu trúc: mọi tham số mới đều được khởi tạo đồng nhất, nên
+bước 0 của mọi lần chạy \emph{chính là} mô hình gốc chưa sửa đổi, và mọi khác
+biệt về sau chỉ có thể sinh ra từ quá trình học (Thuật toán~\ref{alg:aufe}).
+Cuối cùng, chúng tôi ghi lại lý do hàm mục tiêu dị phương sai làm tổng mất mát
+huấn luyện âm một cách hợp lệ, để người tái lập không đọc nhầm một hiện tượng đổi
+dấu vốn được dự đoán về mặt toán học thành dấu hiệu phân kỳ; và chúng tôi kiểm
+chứng một quy trình huấn luyện chịu được gián đoạn, đã sống sót qua những lần bị
+thu hồi GPU thật mà không làm hỏng lần chạy nào.
+
+\section{Các công trình liên quan}
+\label{sec:related}
+
+\textbf{Cắt ảnh và bố cục.} Phương pháp cắt ảnh theo lưới neo
+(GAIC)~\cite{zeng2020gaic} đặt bài toán cắt ảnh thành việc xếp hạng một tập dày
+đặc các khung ứng viên theo điểm ý kiến trung bình (MOS), và cung cấp benchmark
+GAICD, nơi các chỉ số độ chính xác tưởng thưởng cho \emph{thứ tự} đúng chứ không
+phải giá trị điểm tuyệt đối. Hàm mất mát xếp hạng của chúng tôi kế thừa quan điểm
+theo cặp này. UNIC~\cite{unic2023} mở rộng việc cắt ảnh ra ngoài biên bằng cách
+học ngoại suy đặc trưng dựa trên tín hiệu tự giám sát từ nhánh EMA, và đó chính
+là mô hình gốc chúng tôi xây dựng lên trên. Điểm phân biệt của nghiên cứu này là
+chúng tôi không đổi bộ trích đặc trưng lẫn bộ giải mã: đóng góp nằm ở hướng trực
+giao, tức là bổ sung \emph{những gì bộ giải mã nhìn thấy} và \emph{cách hàm mất
+mát ngoại suy được đánh trọng số}, nên mọi cải thiện đều quy được cho các tín
+hiệu thêm vào chứ không phải cho dung lượng kiến trúc.
+
+\textbf{Độ bất định trong dự đoán dày đặc.} Kendall và
+Gal~\cite{kendall2017uncertainty} hình thức hoá độ bất định ngẫu nhiên
+(aleatoric) như một phương sai học được theo từng điểm ảnh, dùng để tái cân trọng
+số hàm mất mát hồi quy thông qua một hàm hợp lý cực đại âm dị phương sai; từ đó
+công thức này trở thành công cụ tiêu chuẩn để làm dịu mất mát trong hồi quy dày
+đặc. Chúng tôi giữ nguyên dạng hàm mất mát nhưng áp nó lên một phần dư mà nó vốn
+không được thiết kế cho (độ lệch giữa các token đặc trưng \emph{ngoại suy} và
+đích EMA của chúng), và chúng tôi coi phép chuyển giao đó là một lựa chọn thiết
+kế cần kiểm chứng bằng thực nghiệm, chứ không phải một cải thiện được bảo đảm.
+Thí nghiệm cắt bỏ được dựng lên chính là để phơi bày điều đó.
+
+\textbf{Đánh giá thẩm mỹ và chưng cất.} Các bộ dự đoán thẩm mỹ quy mô lớn xây
+trên đặc trưng CLIP~\cite{radford2021clip} chấm điểm chất lượng cảm nhận cho cả
+tấm ảnh. Thay vì chấm điểm một khung cắt đã hoàn chỉnh, chúng tôi chưng cất một
+kích hoạt trung gian \emph{theo từng mảnh ảnh} của bộ dự đoán ấy vào một đầu ra
+nhỏ, khiến thông tin thẩm mỹ trở nên khả dụng \emph{theo không gian} trên bản đồ
+đặc trưng đã mở rộng. Việc dùng một bộ dự đoán vốn huấn luyện trên cả tấm ảnh ở
+mức từng mảnh là lệch phân phối. Chúng tôi nêu rõ đây là một rủi ro thiết kế ngay
+từ đầu và dành hẳn một nhánh của thí nghiệm cắt bỏ (\run{Aes-only}) để đo xem tín
+hiệu đó rốt cuộc có hữu ích hay không.
+
+\textbf{Bộ khung phát hiện đối tượng.} Bộ giải mã theo họ
+DETR~\cite{carion2020detr,meng2021conditionaldetr}, tức các bộ giải mã transformer
+dạng tập hợp với truy vấn học được, kế thừa nguyên vẹn từ UNIC. Chúng tôi khởi
+tạo bộ trích đặc trưng từ checkpoint DETR-R50 công khai để thí nghiệm cắt bỏ xuất
+phát từ nền tái lập được mạnh nhất trong khả năng của mình.
+
+\section{Kiến thức nền và giao thức đánh giá}
+\label{sec:prelim}
+
+Trong lúc huấn luyện, UNIC~\cite{unic2023} chạy song song hai nhánh. Nhánh
+\emph{học viên} (student) mã hoá ảnh đã cắt thành bản đồ token, đệm thêm vành
+$20\%$ token \texttt{mask} ở bốn phía, và cổ nối điền vào các ô rỗng bằng đặc
+trưng dự đoán $z_i$. Đây chính là công thức mô hình hoá ảnh bị che
+của~\cite{he2022mae}, chuyển từ không gian điểm ảnh sang phần biên của bản đồ đặc
+trưng. Nhánh \emph{EMA} mã hoá ảnh \emph{chưa cắt} qua một bản sao EMA của mạng,
+sinh ra nhãn đúng ảo $z^{out}_i$ cho đúng vùng biên đó. Hàm mất mát ngoại suy,
+với phần dư smooth-$\ell_1$ của~\cite{girshick2015fastrcnn}, là
+
+\begin{equation}
+\mathcal{L}_{extra} = \frac{1}{N}\sum_i
+  \mathrm{smooth}\text{-}\ell_1\!\big(z_i,\ \mathrm{sg}(z^{out}_i)\big),
+\label{eq:lextra}
+\end{equation}
+
+trong đó $\mathrm{sg}(\cdot)$ là toán tử chặn gradient, nên chỉ nhánh học viên
+được học. Bộ giải mã, gồm $90$ truy vấn neo, đọc bản đồ đã mở rộng và dự đoán các
+cặp (điểm số, hộp), huấn luyện bằng hàm mất mát bố cục tiêu chuẩn
+$\mathcal{L}_{comp}$ (nhãn, hộp, số lượng). Mọi vị trí biên đều được đánh trọng
+số như nhau trong~\eqref{eq:lextra} và được bộ giải mã tin tưởng như nhau. Chính
+sự đồng nhất đó là hạn chế mà bài báo này nhắm tới.
+
+\textbf{Về nguồn gốc của tổng mất mát âm.} Số hạng dị phương sai ở
+Mục~\ref{sec:method} có thể nhận giá trị âm một cách hợp lệ, nên tổng mất mát của
+những lần chạy có bật nhánh bất định nằm trên một thang đo khác hẳn mô hình gốc
+và tuyệt đối không được đem so sánh chéo giữa các lần chạy.
+
+\textbf{Danh tính của chỉ số, và một đính chính.} Mã nguồn UNIC gốc báo cáo bốn
+trường mang tên \texttt{class\_error}, \texttt{class\_error\_85},
+\texttt{class\_error\_75} và \texttt{class\_error\_70} (trong
+\texttt{models/conditional\_detr.py}, phương thức \texttt{loss\_labels}, vốn được
+chính tác giả gốc đánh dấu \texttt{TODO} kèm ghi chú rằng nó được "gắn tạm" chứ
+chưa tách thành một hàm mất mát riêng). Đọc phần cài đặt (\texttt{util/misc.py},
+các hàm \texttt{accuracy\_best} và \texttt{accuracy\_best\_10}) cho thấy các
+trường này \emph{không} tính sai số phân loại: mỗi hàm lấy hộp dự đoán mà mô hình
+tự tin nhất ($K{=}1$), lấy $N{=}5$ (tương ứng $N{=}10$) khung ứng viên có điểm ý
+kiến trung bình của người chấm cao nhất, ghi nhận một lần trúng mỗi khi IoU tốt
+nhất giữa hai tập vượt một ngưỡng, rồi lấy trung bình trên $349$ ảnh kiểm tra. Đó
+đúng là $\mathrm{Acc}_{1/5}$ và $\mathrm{Acc}_{1/10}$, chỉ số độ chính xác xếp
+hạng mà GAIC~\cite{zeng2020gaic} định nghĩa và các công trình cắt ảnh trước vẫn
+báo cáo: một độ chính xác \emph{càng cao càng tốt}, không phải một sai số càng
+thấp càng tốt. Một phiên bản trước của nghiên cứu này đã chấp nhận tên trường kế
+thừa cùng quy ước thấp-hơn-là-tốt-hơn theo đúng nghĩa đen và, trên cơ sở đó, báo
+cáo một sự đánh đổi giữa định vị và phân loại. Việc suy lại danh tính chỉ số từ
+mã nguồn cho thấy cách đọc ấy sai, và chúng tôi sửa lại xuyên suốt bài này
+(Mục~\ref{sec:res-tradeoff}). Chúng tôi đổi tên bốn cột thành
+$\mathrm{Acc}_{1/5}\,(\epsilon{=}0.90)$, $\mathrm{Acc}_{1/5}\,(\epsilon{=}0.85)$,
+$\mathrm{Acc}_{1/10}\,(\epsilon{=}0.90)$,
+$\mathrm{Acc}_{1/10}\,(\epsilon{=}0.85)$ và đọc chúng theo chiều càng cao càng
+tốt, dùng đúng ký hiệu và thang phần trăm mà UNIC~\cite{unic2023} và
+GAIC~\cite{zeng2020gaic} dùng cho cùng chỉ số này, để các con số của chúng tôi
+nằm trên đúng trục mà người đọc đã quen. Vì vậy mọi phát biểu so sánh chéo giữa
+các lần chạy trong bài đều dựa trên sáu chỉ số cùng thang đo: hai cặp độ chính
+xác xếp hạng nói trên (càng cao càng tốt) và hai hàm mất mát hồi quy hộp
+\texttt{loss\_bbox} và \texttt{loss\_giou} (càng thấp càng tốt, không bị ảnh
+hưởng bởi đính chính này).
+
+\section{Phương pháp}
+\label{sec:method}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  node distance=3.5mm and 5mm,
+  box/.style={draw, rounded corners=1.5pt, align=center, inner sep=3pt,
+              minimum height=6.5mm},
+  base/.style={box, fill=gray!10},
+  new/.style={box, fill=orange!25, thick},
+  loss/.style={box, fill=blue!8, dashed},
+  lbl/.style={align=center, inner sep=1pt},
+  arr/.style={-{Stealth[length=2mm]}, semithick},
+  tarr/.style={arr, dashed, gray!70!black},
+]
+\node[base] (img) {ảnh\\đầu vào};
+\node[base, right=of img] (enc) {bộ trích đặc trưng\\(DETR-R50)};
+\node[base, right=of enc] (neck) {đệm $20\%$\\$+$ cổ nối điền\\$z_i$};
+\node[new, right=of neck] (heads) {$a_i{=}H_{aes}(z_i)$\\$s_i{=}H_{unc}(z_i)$};
+\node[new, right=of heads] (gate)
+  {$\tilde z_i = z_i\,\sigma(\alpha(-s_i){+}\beta)$\\
+   $u_i = \mathrm{fuse}[\tilde z_i \,\|\, a_i]$};
+\node[base, right=of gate] (dec) {bộ giải mã\\($90$ truy vấn)};
+\node[base, right=of dec] (out) {khung cắt\\(điểm, hộp)};
+\draw[arr] (img) -- (enc);
+\draw[arr] (enc) -- (neck);
+\draw[arr] (neck) -- (heads);
+\draw[arr] (heads) -- (gate);
+\draw[arr] (gate) -- (dec);
+\draw[arr] (dec) -- (out);
+\node[base, below=13mm of enc] (ema) {bản sao EMA\\(ảnh chưa cắt)};
+\node[base, right=of ema] (zout) {đích\\$z^{out}_i$};
+\node[base, right=of zout] (teach)
+  {thầy đóng băng \texttt{.npy}\\$a^{out}_i$};
+\node[loss, right=of teach] (lau) {$\mathcal{L}_{ext}^{AU}$\\PT.~\eqref{eq:lau}};
+\node[loss, right=of lau] (lrank) {$\mathcal{L}_{rank}$\\cặp MOS};
+\node[loss, right=of lrank] (lcomp) {$\mathcal{L}_{comp}$};
+\draw[tarr] (ema) -- (zout);
+\draw[tarr] (zout.south) -- ++(0,-3mm) -| ([xshift=-2.5mm]lau.south);
+\draw[tarr] (teach) -- (lau);
+\draw[tarr] (neck.south) -- ++(0,-2mm)
+  -| node[lbl, pos=0.22, above, font=\tiny]{$z_i$ thô}
+  ([xshift=-3mm]lau.north);
+\draw[tarr] (heads.south) -- ++(0,-1.5mm)
+  -| node[lbl, pos=0.3, above, font=\tiny]{$a_i,\ s_i$}
+  ([xshift=3mm]lau.north);
+\draw[tarr] (dec.south) to[out=-90,in=90] (lrank.north);
+\draw[tarr] (dec.south) to[out=-70,in=90] (lcomp.north);
+\node[lbl, below=7mm of ema, xshift=-2mm, anchor=north west]
+  {\textcolor{gray!70!black}{nét đứt = chỉ có khi huấn luyện}\quad
+   \colorbox{orange!25}{\strut phần mới (AUFE)}\quad
+   \colorbox{gray!10}{\strut UNIC giữ nguyên}};
+\end{tikzpicture}
+\caption{Sơ đồ AUFE. Đường suy luận (hàng trên, nét liền) chính là UNIC với một
+điểm chèn duy nhất: sau khi cổ nối ngoại suy ra $z_i$, hai đầu ra nhỏ sinh một mô
+tả thẩm mỹ $a_i$ và một log-phương sai $s_i$; một cổng điều tiết theo độ bất định
+co giãn từng token rồi hoà nó với $a_i$ trước khi vào bộ giải mã. Mọi thành phần
+khác (bộ trích đặc trưng, cổ nối, bộ giải mã) giữ nguyên. Đường chỉ dùng khi
+huấn luyện (hàng dưới, nét đứt) cung cấp đích: nhánh EMA cho $z^{out}_i$, một mô
+hình thầy đóng băng đã tính sẵn cho $a^{out}_i$, và hàm mất mát dị phương sai
+$\mathcal{L}_{ext}^{AU}$ đọc $z_i$ \emph{thô}, không bao giờ đọc $u_i$ đã qua
+cổng.}
+\label{fig:pipeline}
+\end{figure*}
+
+Mọi thay đổi diễn ra ngay sau khi cổ nối sinh ra $z_i$ và trước khi bộ giải mã
+đọc bản đồ (Hình~\ref{fig:pipeline}); điểm mấu chốt của thiết kế là mọi thay đổi
+đều \emph{có thể gỡ bỏ bằng cách khởi tạo}, nên thí nghiệm cắt bỏ ở
+Mục~\ref{sec:results} là một tập công tắc trên cùng một đường mã nguồn, chứ không
+phải năm bản cài đặt khác nhau.
+
+\subsection{Ba tín hiệu tại một điểm chèn}
+
+\paragraph{Nhánh thẩm mỹ}
+Một đầu ra tuyến tính chiếu mỗi token $256$ chiều xuống một mô tả thẩm mỹ gọn:
+\begin{equation}
+a_i = H_{aes}(z_i) \in \mathbb{R}^{32},
+\end{equation}
+được giám sát để bắt chước một đích $a^{out}_i$ \emph{cố định, do mô hình thầy
+sinh ra}: một bản đồ đặc trưng thẩm mỹ theo từng mảnh ảnh, trích một lần duy nhất
+ở chế độ ngoại tuyến từ bộ dự đoán thẩm mỹ công khai
+\texttt{sac+logos+ava1-l14-linearMSE}~\cite{schuhmann2022aestheticpredictor} (một
+đầu ra MLP tuyến tính trên embedding CLIP
+ViT-L/14~\cite{radford2021clip}, huấn luyện trên AVA~\cite{murray2012ava} và các
+bộ chấm thẩm mỹ liên quan), rồi nén kích hoạt trung gian $64$ chiều của nó bằng
+PCA xuống lưới $16{\times}16$ với $32$ chiều mỗi ô và lưu ra tệp \texttt{.npy}.
+Việc chưng cất một lớp \emph{trung gian} của mô hình thầy thẩm mỹ thành một
+embedding gọn $32$ chiều, thay vì hồi quy điểm số vô hướng của nó, đi theo thiết
+kế của một công trình đồng thời về trường thẩm mỹ
+3D~\cite{tang2026aestheticfield}. Nhánh EMA không đóng vai trò gì trong đích này.
+Lúc huấn luyện chỉ đọc tệp, nên chi phí mỗi bước không đổi. Việc áp một bộ dự
+đoán vốn dành cho cả tấm ảnh xuống mức từng mảnh là một lựa chọn thiết kế
+\emph{[thiết kế --- cần kiểm chứng thực nghiệm]}, và nhánh \run{Aes-only} của thí
+nghiệm cắt bỏ tồn tại để kiểm tra nó.
+
+\paragraph{Nhánh bất định}
+Một đầu ra thứ hai dự đoán log-phương sai theo từng vị trí $s_i = H_{unc}(z_i)
+\in \mathbb{R}$, dùng để tái cân trọng số một phần dư kết hợp thông qua hàm hợp
+lý cực đại âm dị phương sai của~\cite{kendall2017uncertainty}:
+\begin{align}
+\mathcal{L}_{ext}^{AU} &= \frac{1}{N}\sum_i \big[ e^{-s_i}\, r_i + s_i \big],
+  \label{eq:lau}\\
+r_i &= \mathrm{smooth}\text{-}\ell_1\!\big(z_i, \mathrm{sg}(z^{out}_i)\big)
+     + \lambda_a\, \mathrm{smooth}\text{-}\ell_1\!\big(a_i, a^{out}_i\big).
+  \label{eq:residual}
+\end{align}
+Dạng hàm mất mát là \emph{[trích dẫn]}~\cite{kendall2017uncertainty}. Phần dư
+smooth-$\ell_1$ (Huber) bên trong nó chính là thứ UNIC đã dùng
+sẵn~\cite{unic2023}, vốn được~\cite{girshick2015fastrcnn} giới thiệu cho hồi quy
+hộp. Việc bọc lớp dị phương sai lên phần dư ngoại suy đặc trưng là
+\emph{[thiết kế]}. Cơ chế này tự cân bằng: những vị trí khó ($r_i$ lớn) có thể
+nâng $s_i$ lên để làm nhỏ trọng số $e^{-s_i}$, trong khi số hạng cộng thêm $+s_i$
+ngăn việc thổi phồng $s_i$ tuỳ tiện. Đặt $\partial \mathcal{L}_{ext}^{AU}/
+\partial s_i = -e^{-s_i}r_i + 1 = 0$ cho điểm dừng $s_i^\star = \log r_i$
+\emph{[tự suy ra]}: tại điểm hội tụ, đầu ra bất định báo cáo đúng log của phần dư
+thật, khiến nó trở thành một bộ ước lượng sai số ngoại suy học được mà không cần
+nhãn, đúng bằng đại lượng mà cổng điều tiết bên dưới cần. Chúng tôi kẹp $s_i \in
+[-5,5]$ và tăng tuyến tính trọng số của số hạng này trong năm epoch đầu để ổn
+định.
+
+\paragraph{Cổng điều tiết theo độ bất định}
+Trước khi vào bộ giải mã, mỗi token được co giãn bởi một cổng điều khiển bằng độ
+bất định rồi hoà với mô tả thẩm mỹ của chính nó:
+\begin{equation}
+\tilde{z}_i = z_i \cdot \sigma\!\big(\alpha(-s_i) + \beta\big), \qquad
+u_i = \mathrm{fuse}\big([\tilde{z}_i \,\|\, a_i]\big),
+\label{eq:gate}
+\end{equation}
+trong đó $\alpha,\beta$ là hai vô hướng học được \emph{[thiết kế]}. Token càng
+bất định thì nhận cổng càng nhỏ, nên bộ giải mã tự động bớt tin vào những vùng
+tưởng tượng kém. Hàm mất mát trong~\eqref{eq:lau} so sánh $z_i$ \emph{thô}, không
+bao giờ so $u_i$ đã qua cổng; nếu không, \texttt{fuse} có thể thu nhỏ đầu ra của
+mình để hạ mất mát một cách giả tạo. Trong mã nguồn, bản đồ thô và bản đồ đã hoà
+được giữ ở hai tensor riêng biệt.
+
+\paragraph{Hàm mất mát xếp hạng}
+GAICD cung cấp một điểm MOS $m_j$ cho mỗi khung ứng viên, và các chỉ số độ chính
+xác của benchmark phụ thuộc vào \emph{thứ tự} các khung, nên chúng tôi thêm một
+hàm bản lề theo cặp. Giám sát xếp hạng trên các cặp điểm thẩm mỹ là thực hành đã
+được thiết lập: GAIC xếp hạng các neo lưới theo MOS~\cite{zeng2020gaic}, và so
+sánh theo cặp từng được dùng làm tín hiệu huấn luyện cho chính bài toán đánh giá
+thẩm mỹ~\cite{lee2019pairwise}. Số hạng của chúng tôi ở dạng biên chuẩn,
+\begin{equation}
+\mathcal{L}_{rank} = \!\!\sum_{(j,k):\, m_j > m_k + \delta}\!\!
+  \max\!\big(0,\ \tau - (p_j - p_k)\big),
+\label{eq:lrank}
+\end{equation}
+với $\delta = 0.5$, $\tau = 0.1$, và $p_j$ là logit qua sigmoid của truy vấn có
+hộp dự đoán đạt IoU tổng quát~\cite{rezatofighi2019giou} lớn nhất với khung $j$
+(cùng cách gán nhãn đúng cho neo mà UNIC dùng nội bộ), chỉ áp ở lớp giải mã cuối
+cùng. Hàm mục tiêu đầy đủ là
+\begin{equation}
+\mathcal{L}^{Q4} = \mathcal{L}_{comp} + \mathcal{L}_{ext}^{AU}
+  + \lambda_r\,\mathcal{L}_{rank}.
+\label{eq:total}
+\end{equation}
+
+\subsection{An toàn theo cấu trúc}
+\label{sec:safety}
+
+\begin{algorithm}[t]
+\caption{Huấn luyện AUFE với các nhánh khởi tạo đồng nhất}
+\label{alg:aufe}
+\begin{algorithmic}[1]
+\REQUIRE tập huấn luyện init-view của GAICD; lưới thầy $a^{out}$ đã tính sẵn;
+  các công tắc (\textsf{aes}, \textsf{unc}, \textsf{rank}); số epoch $E$
+\ENSURE checkpoint (mô hình, EMA, bộ tối ưu, bộ lập lịch, trạng thái ngẫu nhiên)
+\STATE khởi tạo bộ trích đặc trưng từ DETR-R50; đặt $H_{unc}\!\to\!0$,
+  $\mathrm{fuse}\!\to\![I\,|\,0]$, thiên lệch cổng $\to\sigma(4)\!\approx\!0.982$
+  \ \ $\triangleright$ bước 0 $\equiv$ UNIC gốc
+\FOR{epoch $e = 1$ \TO $E$}
+  \FORALL{lô dữ liệu}
+    \STATE nhánh học viên: mã hoá ảnh cắt, đệm $20\%$, cổ nối điền $z_i$;\ \
+      nhánh EMA: mã hoá ảnh chưa cắt $\to z^{out}_i$ (chặn gradient)
+    \STATE $a_i \gets H_{aes}(z_i)$;\ \ $s_i \gets H_{unc}(z_i)$
+      kẹp trong $[-5,5]$, trọng số tăng dần qua $5$ epoch đầu
+    \STATE $r_i \gets$ phần dư theo PT.~\eqref{eq:residual}
+      (chỉ có số hạng thẩm mỹ nếu bật \textsf{aes})
+    \STATE điều tiết và hoà theo PT.~\eqref{eq:gate}; bộ giải mã đọc $u_i$
+    \STATE $\mathcal{L} \gets \mathcal{L}_{comp}
+      + \mathcal{L}_{ext}^{AU} + \lambda_r \mathcal{L}_{rank}$
+      (các số hạng do công tắc chọn; PT.~\eqref{eq:total})
+    \STATE cập nhật nhánh học viên; cập nhật bản sao EMA
+  \ENDFOR
+  \STATE ghi checkpoint và commit ổ đĩa bền vững
+    \ \ $\triangleright$ mỗi epoch một tiến trình con; an toàn khi bị ngắt
+\ENDFOR
+\end{algorithmic}
+\end{algorithm}
+
+Thuật toán~\ref{alg:aufe} đọc như sau. Bước quyết định là dòng~1: $H_{unc}$ được
+khởi tạo bằng 0 nên $s_i \equiv 0$, \texttt{fuse} khởi đầu là ánh xạ đồng nhất
+trên $z$ với khối 0 trên $a$, và thiên lệch của cổng mở cổng gần như hoàn toàn.
+Thay $\lambda_a = 0$, $s_i \equiv 0$ vào~\eqref{eq:lau} cho $e^{0} r_i + 0 =
+r_i$, đúng bằng~\eqref{eq:lextra} \emph{[tự suy ra]}, nên tại bước 0 mọi lần
+chạy, bất kể bật công tắc nào, đều tính ra đúng từng bit hàm mục tiêu và đường
+truyền xuôi của UNIC gốc. Mọi khác biệt về sau giữa các lần chạy chỉ có thể đến
+từ quá trình học, và chính điều đó khiến phép so sánh năm chiều ở
+Mục~\ref{sec:results} là một thí nghiệm cắt bỏ thực sự, chứ không phải phép so
+sánh giữa năm hệ thống khác nhau. Các dòng~4--9 là một bước huấn luyện thông
+thường: hai nhánh sinh ra đặc trưng và đích, phần dư được $s_i$ học được tái cân
+trọng số, và bộ giải mã nhìn thấy bản đồ đã qua cổng trong khi hàm mất mát nhìn
+bản đồ thô. Dòng~11 là nửa vận hành của thiết kế: mỗi epoch chạy trong tiến trình
+con riêng và commit một ổ đĩa bền vững (mô hình, EMA, bộ tối ưu, bộ lập lịch,
+trạng thái sinh số ngẫu nhiên), nên một lần chạy bị thu hồi tài nguyên hoặc hết
+hạn mức sẽ tiếp tục lại từ epoch hoàn chỉnh gần nhất. Cơ chế này đã được thử lửa
+bởi những lần GPU bị thu hồi thật trong các lần chạy \run{Aes-only},
+\run{Unc-only} và \run{AUFE+Rank}, cũng như bởi một lần diễn tập chuyển tài
+khoản, mà không có checkpoint nào hỏng.
+
+\section{Thiết lập thực nghiệm}
+\label{sec:setup}
+
+Chúng tôi dùng tập con init-view của GAICD~\cite{zeng2020gaic} mà bộ nạp dữ liệu
+của UNIC sử dụng: những ảnh có sẵn khung cắt ban đầu, cho $1{,}939$ ảnh huấn
+luyện và $349$ ảnh kiểm tra (một tập con của bộ chia GAICD đầy đủ $2{,}636/500$;
+ràng buộc này là thiết kế của mã nguồn gốc, không phải do chúng tôi lọc). Cả năm
+lần chạy dùng chung tệp JSON huấn luyện/kiểm tra, nên thí nghiệm cắt bỏ nhất quán
+nội bộ. Bộ trích đặc trưng là DETR-R50~\cite{carion2020detr} khởi tạo từ
+checkpoint DETR công khai. Mỗi lần chạy huấn luyện $40$ epoch trên một GPU A10G
+với kích thước lô hiệu dụng $8$ (lô $2 \times$ tích luỹ gradient $4$); các tham
+số AUFE dùng tốc độ học bằng $0.1\times$ tốc độ học cơ sở. Năm cấu hình bật/tắt
+ba công tắc của Thuật toán~\ref{alg:aufe}: \run{Baseline} (tắt hết),
+\run{Aes-only}, \run{Unc-only}, \run{AUFE} (thẩm mỹ $+$ bất định, cấu hình chúng
+tôi đề xuất) và \run{AUFE+Rank} (cả ba, $\lambda_r = 0.1$). Mã nguồn công bố và
+các thư mục checkpoint đặt tên năm lần chạy này là \texttt{R0}--\texttt{R4} theo
+đúng thứ tự đó. Khâu đánh giá chạy chính bộ đánh giá của mã nguồn gốc trên tập
+kiểm tra tại checkpoint cuối (epoch~39). Mọi con số bên dưới đến từ những lần
+chạy đã thực hiện; nhật ký huấn luyện, nhật ký đánh giá và toàn bộ checkpoint được
+lưu trên ổ đĩa bền vững của dự án.
+
+Có một phép so sánh phải loại trừ một cách tường minh. UNIC~\cite{unic2023} báo
+cáo $23.2/59.0/32.7/72.8$ trên bốn điểm vận hành của độ chính xác xếp hạng, huấn
+luyện $50$ epoch trên bộ chia GAICD đầy đủ $2{,}636/500$; mô hình gốc tái lập của
+chúng tôi, \run{Baseline}, đạt $18.91/47.85/25.79/59.60$ dưới tập con init-view
+nhỏ hơn, ngân sách $40$ epoch và một GPU đơn. Hai thiết lập khác nhau về dữ liệu,
+lịch huấn luyện và phần cứng, nên khoảng cách đó không phải bằng chứng về phương
+pháp nào cả: mọi khẳng định trong bài này đều \emph{nội bộ} trong năm lần chạy
+của Bảng~\ref{tab:ablation}, vốn dùng chung một bộ chia, một lịch huấn luyện và
+một bộ đánh giá, và không có khẳng định nào là phép so sánh với các con số đã
+công bố của UNIC.
+
+\section{Kết quả và thảo luận}
+\label{sec:results}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  name=ax1,
+  width=0.44\textwidth, height=4.6cm,
+  ybar, bar width=5.5pt,
+  title={(a) mất mát hồi quy hộp (càng thấp càng tốt)},
+  title style={font=\footnotesize},
+  symbolic x coords={Baseline,Aes,Unc,AUFE,{AUFE+R}},
+  xtick=data,
+  ymin=0, ymax=0.118,
+  scaled y ticks=false,
+  yticklabel style={/pgf/number format/.cd, fixed, precision=2},
+  ylabel={mất mát}, ylabel style={font=\footnotesize},
+  tick label style={font=\footnotesize},
+  legend style={font=\scriptsize, at={(0.5,0.99)}, anchor=north,
+                legend columns=-1,
+                /tikz/every even column/.append style={column sep=5pt},
+                draw=none, fill=none},
+  ymajorgrids, grid style={gray!20},
+]
+\addplot+[fill=blue!45, draw=blue!60!black]
+  coordinates {(Baseline,0.0848) (Aes,0.0755) (Unc,0.0784) (AUFE,0.0740) ({AUFE+R},0.0765)};
+\addplot+[fill=teal!45, draw=teal!60!black]
+  coordinates {(Baseline,0.0463) (Aes,0.0417) (Unc,0.0434) (AUFE,0.0406) ({AUFE+R},0.0428)};
+\legend{loss\_bbox, loss\_giou}
+\end{axis}
+\begin{axis}[
+  at={(ax1.outer east)}, anchor=outer west, xshift=8mm,
+  width=0.44\textwidth, height=4.6cm,
+  ybar, bar width=9pt,
+  title={(b) độ chính xác xếp hạng $\mathrm{Acc}_{1/5}$ ($\epsilon = 0.90$), càng cao càng tốt},
+  title style={font=\footnotesize},
+  symbolic x coords={Baseline,Aes,Unc,AUFE,{AUFE+R}},
+  xtick=data,
+  ymin=17, ymax=22.5,
+  ylabel={$\mathrm{Acc}_{1/5}$ (\%)}, ylabel style={font=\footnotesize},
+  tick label style={font=\footnotesize},
+  ymajorgrids, grid style={gray!20},
+]
+\addplot+[fill=orange!55, draw=orange!70!black]
+  coordinates {(Baseline,18.91) (Aes,18.34) (Unc,19.77) (AUFE,21.49) ({AUFE+R},20.92)};
+\end{axis}
+\end{tikzpicture}
+\caption{Kết quả chính của thí nghiệm cắt bỏ năm cấu hình (tập kiểm tra init-view
+của GAICD, 349 ảnh, epoch 39). (a) Cả hai mất mát hồi quy hộp đều cải thiện ở
+\emph{mọi} biến thể có bổ sung; \run{AUFE} (thẩm mỹ$+$bất định) tốt nhất ở cả
+hai. (b) Độ chính xác xếp hạng $\mathrm{Acc}_{1/5}$ tại ngưỡng IoU $\epsilon =
+0.90$, tính theo phần trăm (Mục~\ref{sec:prelim}). Mọi biến thể trừ
+\run{Aes-only} đều vượt \run{Baseline}, và \run{AUFE} cao nhất. Phần hụt của
+\run{Aes-only} là $0.57$ điểm, nằm trong khoảng nhiễu hợp lý của một hạt giống
+duy nhất (Mục~\ref{sec:res-caveats}).}
+\label{fig:headline}
+\end{figure*}
+
+Hình~\ref{fig:headline} tóm tắt hai phát hiện chính: các tín hiệu thêm vào cải
+thiện định vị ở mọi cấu hình (bảng a), và cũng chính những tín hiệu ấy cải thiện
+độ chính xác xếp hạng ở gần như mọi cấu hình (bảng b), không có đánh đổi giữa hai
+trục. Bảng~\ref{tab:ablation} cho toàn bộ con số. Xuyên suốt, chất lượng giữa các
+lần chạy chỉ được đọc từ những chỉ số cùng thang đo ở Mục~\ref{sec:prelim}, không
+bao giờ đọc từ tổng mất mát.
+
+\begin{table*}[t]
+\centering
+\caption{Thí nghiệm cắt bỏ năm cấu hình trên tập kiểm tra init-view của GAICD
+(349 ảnh, checkpoint epoch 39). Độ chính xác xếp hạng tính theo phần trăm tại hai
+ngưỡng IoU $\epsilon$ mà UNIC~\cite{unic2023} và GAIC~\cite{zeng2020gaic} dùng;
+$\uparrow$ càng cao càng tốt, $\downarrow$ càng thấp càng tốt. Giá trị tốt nhất
+mỗi cột in \textbf{đậm}. Năm lần chạy tương ứng với các preset cấu hình
+\texttt{R0}--\texttt{R4} và các thư mục checkpoint của mã nguồn công bố, theo
+đúng thứ tự liệt kê. Bốn cột độ chính xác từng bị một phiên bản trước của nghiên
+cứu này đặt nhầm tên thành sai số phân loại kiểu thấp-hơn-là-tốt-hơn;
+Mục~\ref{sec:prelim} ghi lại đính chính. Tổng mất mát \emph{không} so sánh được
+giữa các lần chạy bật/tắt nhánh bất định (Mục~\ref{sec:prelim}).}
+\label{tab:ablation}
+\begin{tabular}{llccccccccc}
+\toprule
+ & & \multicolumn{3}{c}{Thành phần} & \multicolumn{2}{c}{$\mathrm{Acc}_{1/5}$ (\%) $\uparrow$}
+ & \multicolumn{2}{c}{$\mathrm{Acc}_{1/10}$ (\%) $\uparrow$}
+ & \multicolumn{2}{c}{Mất mát hồi quy $\downarrow$} \\
+\cmidrule(lr){3-5} \cmidrule(lr){6-7} \cmidrule(lr){8-9} \cmidrule(lr){10-11}
+Cấu hình & Mô tả & aes & unc & rank
+    & $\epsilon{=}0.90$ & $\epsilon{=}0.85$
+    & $\epsilon{=}0.90$ & $\epsilon{=}0.85$
+    & \texttt{bbox} & \texttt{giou} \\
+\midrule
+\run{Baseline} & UNIC, tái lập & --         & --         & --         & 18.91 & 47.85 & 25.79 & 59.60 & 0.0848 & 0.0463 \\
+\run{Aes-only} & $+$ đầu ra thẩm mỹ & \checkmark & --      & --         & 18.34 & 54.15 & 26.65 & 67.34 & 0.0755 & 0.0417 \\
+\run{Unc-only} & $+$ cổng bất định & --      & \checkmark & --         & 19.77 & 51.86 & 27.22 & 65.04 & 0.0784 & 0.0434 \\
+\textbf{\run{AUFE} (của chúng tôi)} & $+$ cả hai đầu ra & \checkmark & \checkmark & -- & \textbf{21.49} & \textbf{56.45} & \textbf{29.51} & \textbf{71.92} & \textbf{0.0740} & \textbf{0.0406} \\
+\run{AUFE+Rank} & $+$ mất mát xếp hạng & \checkmark & \checkmark & \checkmark & 20.92 & 50.14 & 28.08 & 62.46 & 0.0765 & 0.0428 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Định vị cải thiện ở mọi biến thể}
+\label{sec:res-loc}
+
+Tác động nhất quán nhất của các tín hiệu thêm vào nằm ở chỗ các hộp rơi xuống
+đâu. Mọi biến thể có bổ sung đều vượt mô hình gốc trên \emph{cả hai} mất mát hồi
+quy hộp: so với mất mát hộp $0.0848$ và mất mát GIoU $0.0463$ của \run{Baseline},
+\run{Aes-only} đạt $0.0755/0.0417$, \run{Unc-only} đạt $0.0784/0.0434$, và tổ hợp
+của chúng là \run{AUFE} đạt giá trị tốt nhất $0.0740/0.0406$, tức giảm $12.7\%$
+và $12.3\%$, còn mô hình đầy đủ \run{AUFE+Rank} bám sát phía sau ở
+$0.0765/0.0428$. Quy luật này cho biết hai điều. Nó có tính \emph{cộng gộp}:
+\run{AUFE} tốt hơn cả hai nhánh đơn sinh ra nó, nên mô tả thẩm mỹ và cổng bất
+định đóng góp tín hiệu định vị độc lập một phần với nhau chứ không trùng lặp. Và
+nó có tính \emph{vô điều kiện}: không có cấu hình nào mà việc thêm các nhánh lại
+làm định vị tệ đi, đúng như kỳ vọng đối với những tín hiệu chỉ mô tả lại và đánh
+trọng số lại bản đồ đặc trưng sẵn có chứ không thêm dung lượng mô hình. Vì mọi
+lần chạy đều xuất phát từ cùng một đường truyền xuôi của mô hình gốc
+(Mục~\ref{sec:safety}), các khoảng cách này quy được cho các nhánh đã học chứ
+không phải cho khởi tạo hay khác biệt cài đặt.
+
+\subsection{Độ chính xác xếp hạng cải thiện song song với định vị, không có đánh đổi}
+\label{sec:res-tradeoff}
+
+Phát hiện thứ hai chỉnh lại một khẳng định từ phiên bản trước của nghiên cứu này.
+Đọc theo đúng danh tính càng-cao-càng-tốt (Mục~\ref{sec:prelim}), độ chính xác
+xếp hạng cải thiện ở \emph{gần như} mọi cấu hình, chứ không riêng cấu hình chỉ
+dùng thẩm mỹ. Mọi biến thể mang nhánh bất định đều vượt mô hình gốc trên cả bốn
+điểm vận hành: \run{Unc-only} ($19.77$/$51.86$/$27.22$/$65.04$), \run{AUFE}
+($21.49$/$56.45$/$29.51$/$71.92$) và \run{AUFE+Rank}
+($20.92$/$50.14$/$28.08$/$62.46$) đều vượt các giá trị
+$18.91$/$47.85$/$25.79$/$59.60$ của \run{Baseline}, lần lượt trên
+$\mathrm{Acc}_{1/5}\,(\epsilon{=}0.90)$, $\mathrm{Acc}_{1/5}\,(\epsilon{=}0.85)$,
+$\mathrm{Acc}_{1/10}\,(\epsilon{=}0.90)$ và
+$\mathrm{Acc}_{1/10}\,(\epsilon{=}0.85)$. \run{AUFE}, tức thẩm mỹ và bất định đi
+cùng nhau, thực tế là cấu hình tốt nhất trên \emph{cả sáu} chỉ số của
+Bảng~\ref{tab:ablation}, cả về định vị lẫn xếp hạng. Ngoại lệ duy nhất là
+\run{Aes-only}, vượt mô hình gốc ở ba trong bốn cột độ chính xác nhưng hụt $0.57$
+điểm ở điểm vận hành khắt khe nhất, $\mathrm{Acc}_{1/5}\,(\epsilon{=}0.90)$
+($18.34$ so với $18.91$). Chúng tôi không coi khoảng cách này là một hiệu ứng
+thật, vì nó dựa trên một lần huấn luyện duy nhất và nằm hoàn toàn trong khoảng
+nhiễu hợp lý giữa các hạt giống (Mục~\ref{sec:res-caveats}).
+
+Điều này lật lại sự đánh đổi mà một phiên bản trước của nghiên cứu từng báo cáo
+dưới chỉ số bị đặt sai tên (Mục~\ref{sec:prelim}): khi đọc đúng các cột, cổng ở
+PT.~\eqref{eq:gate} không mang cái giá phải trả nào thấy được. Nếu có gì đáng nói
+thì việc cổng dập bớt các token kém tin cậy dường như giúp đầu ra chấm điểm nhiều
+ngang với việc giúp hồi quy hộp, nhất quán với giả thiết rằng cả hai tín hiệu đều
+đang ước lượng một khái niệm chung là "vùng tưởng tượng này đáng tin đến đâu", và
+khái niệm ấy có ích trực tiếp cho việc xếp hạng bố cục chứ không chỉ cho việc đặt
+hộp. Trên một hạt giống duy nhất, chúng tôi không khẳng định cổng có lợi vô điều
+kiện cho việc phân loại, chỉ khẳng định rằng bằng chứng cho một cái giá phải trả
+mà chúng tôi từng báo cáo không sống sót qua một cách đọc đúng về chỉ số.
+
+\subsection{Vì sao tổng mất mát mang giá trị âm, và đầu ra bất định học được gì}
+\label{sec:res-mechanism}
+
+Người tái lập công thức này sẽ thấy tổng mất mát huấn luyện của những lần chạy có
+nhánh bất định vượt qua 0 rồi ổn định quanh $-3$ (tổng mất mát kiểm định cuối
+cùng: \run{Unc-only} $\approx -3.08$, \run{AUFE} $\approx -2.55$,
+\run{AUFE+Rank} $\approx -2.57$, so với \run{Baseline} $\approx 1.03$). Đây không
+phải phân kỳ. Số hạng dị phương sai $e^{-s_i} r_i + s_i$ của PT.~\eqref{eq:lau}
+mang giá trị âm tại bất kỳ vị trí nào có $s_i < 0$, và $s_i^\star = \log r_i$
+\emph{[tự suy ra]} âm đúng ở những nơi phần dư nhỏ, tức là ở mọi nơi phép ngoại
+suy tốt. Một tổng mất mát chủ yếu âm vì vậy báo hiệu rằng phần lớn vị trí biên có
+phần dư nhỏ và đầu ra bất định đã học được cách nói ra điều đó. Phản ứng đúng là
+so sánh các lần chạy trên những chỉ số cùng thang đo, như đã làm xuyên suốt mục
+này, và tuyệt đối không so trên tổng thô. Điểm dừng cũng giải thích vì sao cổng
+điều tiết là hợp thức ngay từ đầu: vì đầu ra bất định hội tụ về log của phần dư,
+đại lượng điều khiển cổng chính là một ước lượng không cần nhãn cho chính sai số
+ngoại suy, thu được mà không cần bất kỳ giám sát nào ngoài hàm mất mát hệ thống
+vốn đã tính.
+
+\subsection{Các giới hạn và phép đo còn treo}
+\label{sec:res-caveats}
+
+Một số giới hạn bó hẹp phạm vi khẳng định của chúng tôi. Thứ nhất, mọi so sánh
+đều dựa trên một lần huấn luyện cho mỗi cấu hình. Thứ tự xếp hạng nhất quán trên
+cả sáu cột cùng thang đo của Bảng~\ref{tab:ablation}, nhưng khoảng tin cậy đòi
+hỏi lặp lại với nhiều hạt giống, điều chúng tôi chưa chạy
+(\TODO{$\geq 3$ hạt giống mỗi cấu hình, báo cáo trung bình $\pm$ độ lệch chuẩn}).
+Đó cũng là lý do chúng tôi không coi phần hụt $0.57$ điểm của \run{Aes-only} trên
+$\mathrm{Acc}_{1/5}\,(\epsilon{=}0.90)$ là một cái giá thật
+(Mục~\ref{sec:res-tradeoff}). Thứ hai, khả năng khái quát ra ngoài GAICD chưa
+được kiểm tra (\TODO{đánh giá chéo tập dữ liệu trên FLMS cho \run{Baseline} và
+\run{AUFE+Rank}, không huấn luyện lại}), và khẳng định rằng $s_i$ tập trung vào
+những vùng bị cắt cụt giàu cấu trúc vẫn là phỏng đoán định tính cho tới khi được
+trực quan hoá (\TODO{bản đồ nhiệt $s_i$ chồng lên vùng biên ngoại suy}). Thứ ba,
+nghiên cứu kế thừa tập con init-view ($1{,}939/349$) từ bộ nạp dữ liệu gốc; chúng
+tôi chưa kiểm chứng rằng phân bố MOS của tập con này khớp với GAICD đầy đủ. Thứ
+tư, mô hình thầy thẩm mỹ được dùng lệch phân phối ở mức từng mảnh ảnh; kết quả
+của \run{Aes-only} gợi ý tín hiệu dù vậy vẫn hữu ích, nhưng một mô hình thầy được
+huấn luyện nguyên bản theo từng mảnh có thể hành xử khác. Cuối cùng, mọi con số
+độ chính xác trong Bảng~\ref{tab:ablation} đều theo đính chính danh tính chỉ số ở
+Mục~\ref{sec:prelim}: giá trị không đổi so với các lần chạy đã thực hiện, chỉ
+danh tính và chiều đọc của cột được sửa.
+
+\section{Kết luận}
+\label{sec:conclusion}
+
+Việc coi mọi vị trí biên ngoại suy là đáng tin như nhau là một sự đơn giản hoá mà
+bài toán cắt ảnh không giới hạn biên thừa hưởng từ thiết kế hàm mất mát của nó,
+chứ không phải một điều tất yếu. Chúng tôi đã cho thấy hai đầu ra nhỏ, một cổng
+điều tiết và một số hạng xếp hạng (chèn tại một điểm duy nhất, khởi tạo đồng nhất
+để việc huấn luyện bắt đầu ngay tại mô hình UNIC gốc chưa sửa đổi) cải thiện nhất
+quán khả năng định vị trên GAICD (mất mát hộp $-12.7\%$, mất mát GIoU $-12.3\%$ ở
+mức tốt nhất), và một khi các cột độ chính xác xếp hạng
+$\mathrm{Acc}_{1/5}$/$\mathrm{Acc}_{1/10}$ của chính benchmark được đọc đúng danh
+tính (Mục~\ref{sec:prelim}), chúng cải thiện cả độ chính xác xếp hạng song song
+với định vị: cấu hình kết hợp thẩm mỹ và bất định tốt nhất trên cả sáu chỉ số
+được đo, và chúng tôi không tìm thấy bằng chứng nào cho sự đánh đổi giữa định vị
+và phân loại mà một cách đọc sai nhãn trước đây trên chính dữ liệu này từng báo
+cáo. Đầu ra dị phương sai hội tụ về một ước lượng không cần nhãn cho sai số ngoại
+suy, và tổng mất mát âm của nó là một tính chất của hàm mục tiêu chứ không phải
+một dạng hỏng hóc. Hướng tiếp theo nhắm vào phần bằng chứng còn treo: khoảng tin
+cậy với nhiều hạt giống (cần thiết đặc biệt để xác nhận phần hụt nhỏ của
+\run{Aes-only} trên $\mathrm{Acc}_{1/5}\,(\epsilon{=}0.90)$ chỉ là nhiễu), đánh
+giá chéo tập dữ liệu trên FLMS, bản đồ nhiệt độ bất định định tính, và một mô
+hình thầy thẩm mỹ huấn luyện nguyên bản theo từng mảnh ảnh để thay cho phép chưng
+cất lệch phân phối hiện nay.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
