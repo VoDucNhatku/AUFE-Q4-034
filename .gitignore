@@ -16,6 +16,22 @@ paper/*.blg
 paper/*.log
 paper/*.out
 paper/*.toc
+paper/archive/*.aux
+paper/archive/*.bbl
+paper/archive/*.blg
+paper/archive/*.log
+paper/archive/*.out
+paper/archive/*.toc
+*.aux
+*.log
+texput.log
+
+# Working drafts and session backups (not for publication; kept locally only)
+paper/*.bak
+paper/*_backup.tex
+paper/*_pre_*.tex
+paper/pdf_text.txt
+notes/*.bak
 
 # OS
 .DS_Store

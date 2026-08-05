@@ -125,6 +125,62 @@ so sánh được sửa lại cho đúng, bản thân số liệu không đổi 
   theo band đã chốt ở ledger C-005 — việc sửa chiều đọc metric KHÔNG đổi novelty tier (T1) hay
   venue band, chỉ đổi độ mạnh của evidence (từ "cải thiện một phần" sang "cải thiện gần như toàn diện").
 
+## Bổ sung 2026-07-25 — IoU từng ảnh trên 20 ảnh test đầu (chọn panel cho Fig. 1)
+
+Sinh bởi `UNIC_Q4/make_heatmap.py` (đã bổ sung tính IoU + vẽ khung GT xanh) qua
+`modal run modal_apps/034-q4/modal_app.py::heatmap --run-name R3 --num-images 40 --clean-too
+--save-name R3_pick`, checkpoint R3 epoch 39, `missing=0 unexpected=0`.
+Quét được **20 ảnh đầu** của test split (theo `SequentialSampler`, không chọn lọc).
+
+**Đây KHÔNG phải metric benchmark.** Nó là IoU(crop top-1, crop GT có MOS cao nhất) —
+cùng thống kê với `notes/034-q4-results.md` §"Bổ sung 2026-07-24", chỉ khác là per-image.
+Metric của benchmark vẫn là `Acc_K/N`. Mục đích duy nhất: **chọn một panel minh hoạ** cho
+hình pipeline, và khai báo rõ việc chọn đó trong caption thay vì giấu.
+
+| Hạng | image_id | IoU | | Hạng | image_id | IoU |
+|---|---|---|---|---|---|---|
+| 1 | **212000** | **0.9311** | | 11 | 219637 | 0.7944 |
+| 2 | 211144 | 0.9068 | | 12 | 210333 | 0.7831 |
+| 3 | 212005 | 0.8786 | | 13 | 215046 | 0.7775 |
+| 4 | 213822 | 0.8559 | | 14 | 212601 | 0.7673 |
+| 5 | 218904 | 0.8442 | | 15 | 219695 | 0.7533 |
+| 6 | 215516 | 0.8429 | | 16 | 219853 | 0.7424 |
+| 7 | 215736 | 0.8311 | | 17 | 213269 | 0.7139 |
+| 8 | 213811 | 0.8294 | | 18 | 211117 | 0.6974 |
+| 9 | 218744 | 0.8098 | | 19 | 216186 | 0.6883 |
+| 10 | 218358 | 0.8027 | | 20 | 217386 | 0.6662 |
+
+- **Trung vị = 0.7944** (hạng 11). Con số `0.93` và `0.79` trong caption Fig. 1 lấy từ đây.
+- Ảnh chọn: **212000** — cao nhất, VÀ nằm sẵn trong 8 ảnh của Fig. 3 (là panel thứ 4),
+  nên Fig. 1 và Fig. 3 dùng chung một ảnh, bạn đọc nối được hai hình.
+- Biên vượt của crop top-1 ảnh 212000: `L/T/R/B = +0.037/−0.036/−0.090/−0.012`
+  (dương = ra ngoài) → chỉ vượt **biên trái, 3.7% canvas**. Đây là nguồn của câu
+  "crosses the left border by 3.7%" trong caption.
+- **Fig. 3 KHÔNG đổi**: vẫn là 6 ảnh đầu theo thứ tự dataset, không chọn lọc, không vẽ
+  khung GT. Lần chạy này ghi ra thư mục riêng `/vol/heatmaps/R3_pick` và
+  `/vol/heatmaps/R3_input` nên artifact gốc `/vol/heatmaps/R3` không bị đè.
+
+### SỬA MỘT CLAIM CŨ: tỉ lệ crop vượt biên (8 ảnh → 20 ảnh)
+
+Caption Fig. 3 trước đây ghi *"In all eight images we rendered, the top-1 crop crosses at
+least one border, by up to 5.4% of the canvas"*. Câu đó **đúng với 8 ảnh** của lần chạy
+2026-07-24, nhưng mẫu 20 ảnh lần này cho thấy nó **không khái quát được**:
+
+| | 8 ảnh (2026-07-24) | 20 ảnh (2026-07-25) |
+|---|---|---|
+| Vượt ít nhất 1 biên | 8/8 (100%) | **18/20 (90%)** |
+| Không vượt biên nào | 0 | **2** — `215516`, `218904` |
+| Vượt xa nhất | 5.4% canvas (`212601`) | **14.3% canvas** (`217386`) |
+
+Biên vượt của 2 ảnh không vượt (dương = ra ngoài):
+`215516: L/T/R/B = −0.026/−0.019/−0.004/−0.003` · `218904: −0.029/−0.026/−0.056/−0.081`.
+
+Ghi chú: **14.3% chính là toàn bộ bề rộng vành ngoại suy** (0.2/1.4 = 0.1428), tức crop của
+`217386` chạm đúng mép ngoài cùng mà model có thể đề xuất — không phải lỗi tràn.
+
+→ Caption Fig. 3 đã sửa thành "18 trong 20 ảnh… tối đa 14.3%". Số cũ (8/8, 5.4%) không sai
+tại thời điểm viết, nhưng mẫu lớn hơn cho kết luận đúng hơn nên phải dùng mẫu lớn hơn.
+
 ## Thuật ngữ (Glossary)
 
 | English | Tiếng Việt | Giải thích ngắn |

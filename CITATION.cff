@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you reference this work, please cite it as below. This is an unpublished manuscript, not yet peer-reviewed or accepted at a venue."
+title: "Aesthetic and Uncertainty-Aware Feature Extrapolation for Unbounded Image Cropping"
+authors:
+  - family-names: "Vo"
+    given-names: "Duc Nhat"
+    orcid: "https://orcid.org/0009-0008-9345-4074"
+    affiliation: "FPT University, Ho Chi Minh Campus, Vietnam"
+date-released: 2026-08-05
+url: "https://github.com/VoDucNhatku/AUFE-Q4-034"
+repository-code: "https://github.com/VoDucNhatku/AUFE-Q4-034"
+type: software
+license-url: "https://github.com/VoDucNhatku/AUFE-Q4-034"
+preferred-citation:
+  type: unpublished
+  title: "Aesthetic and Uncertainty-Aware Feature Extrapolation for Unbounded Image Cropping"
+  authors:
+    - family-names: "Vo"
+      given-names: "Duc Nhat"
+      orcid: "https://orcid.org/0009-0008-9345-4074"
+  year: 2026
+  status: "preprint"
+  notes: "Unpublished manuscript; not yet submitted to or accepted at a venue. See paper/main_lncs.pdf in this repository."

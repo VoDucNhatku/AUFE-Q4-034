@@ -219,9 +219,32 @@ with torch.no_grad():
     self.fuse.bias.zero_()
 ```
 
-Tại **bước 0**, mọi cấu hình tính ra đúng forward pass của UNIC gốc. Hệ quả để nói với thầy:
-> "Mọi khác biệt đo được về sau **chỉ có thể đến từ quá trình học**, không thể do may rủi khởi tạo —
-> đây là điều kiện để ablation của em sạch."
+> ⚠️ **SỬA 2026-07-25 — đọc kỹ, đây là bẫy tự đào.** Bản trước của mục này viết *"tại bước 0
+> mọi cấu hình tính ra **đúng** forward pass của UNIC gốc"*. **Câu đó SAI**, và nó sai ngay
+> trong đoạn code in ở trên: `gate = σ(4) = 0.98201`, **không phải 1**. Đã chạy kiểm chứng
+> bằng số (torch, CPU):
+>
+> | Cấu hình | `u == z`? | `u/z` |
+> |---|---|---|
+> | R0 Baseline | ✅ True | 1.0000000 |
+> | R1 Aes-only | ✅ True | 1.0000000 |
+> | R2 Unc-only | ❌ **False** | **0.9820138** |
+> | R3 AUFE | ❌ **False** | **0.9820138** |
+>
+> Chính test có sẵn trong repo cũng khẳng định điều này: `tests/test_sanity.py:61` assert
+> `allclose(u, z * sigmoid(4))` — **không** phải `u == z`. Thêm nữa, dẫn xuất "$\lambda_a = 0$"
+> chỉ đúng cho R0/R2; `lambda_a` mặc định **1.0** nên R1/R3/R4 ngay bước 0 đã có thêm số hạng
+> thẩm mỹ trong hàm mục tiêu. `paper/main.tex` đã sửa cả 4 chỗ.
+
+**Nói đúng như thế này** (vẫn đủ mạnh, mà không bị bắt lỗi):
+> "Mọi run **khởi tạo từ cùng một bộ trọng số**. Nhánh thẩm mỹ giữ input decoder **y hệt**
+> baseline; nhánh bất định làm token biên co lại đúng một hằng số $\sigma(4) = 0{,}982$ — tức
+> **1,8%**, và nó là **bất lợi** chứ không phải lợi thế. Nên khác biệt đo được về sau đến từ
+> quá trình học, không phải từ khởi tạo."
+
+**Nếu thầy vặn "1,8% đó có phải là nguyên nhân của cải thiện không?"** → có bằng chứng phủ định
+sẵn trong bảng: **R1 (Aes-only) không có gate**, bước 0 forward pass đúng bằng baseline, mà vẫn
+giảm `loss_bbox` 0,0848 → 0,0755 (**−11%**). Vậy 1,8% không phải nguồn của gain.
 
 Thêm ba lá chắn rủi ro đều nằm trong code: clamp $s \in [-5, 5]$ chống nổ; ramp trọng số $s$ tuyến tính
 trong 5 epoch đầu (giai đoạn đầu loss gần như thuần residual); learning rate của nhóm tham số AUFE
