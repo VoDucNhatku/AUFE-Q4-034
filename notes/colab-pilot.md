@@ -81,6 +81,20 @@ Choose a GPU runtime, mount the owner's Drive and run cells in order. If archive
 is ambiguous, set `ARCHIVE_PATH`. After the A calibration epoch, inspect memory/time and
 Colab's observed compute-unit burn rate before enabling `RUN_REMAINING`.
 
+If Colab uses a different Google account, its mounted My Drive may not contain the owner's
+ZIP. Share the ZIP with the training account as Viewer, then make a copy into that account's
+My Drive and set `ARCHIVE_PATH` to the copy. Alternatively, enter the private file link in
+`ARCHIVE_DRIVE_URL` and authenticate an account with read access; the notebook streams a
+read-only Drive API download into runtime storage and checks size/checksum/ZIP format.
+Do not set both archive fields. Public sharing is not required. A Shared with me entry or
+shortcut is not assumed to be discoverable by recursive mounted-path search.
+
+Archive-selection fix2026-12-04: the old error conflated zero and multiple matching files.
+Missing files now explain mounted-account access; multiple matches report selectable paths.
+Eight CPU archive-selection/parser/generated-helper tests pass, and the rebuilt notebook's
+nine code cells parse with valid nbformat and empty outputs. Actual Colab authentication,
+private Drive API download, scopes/ACLs and cross-account mounting remain untested here.
+
 Runtime time/cost estimates are unmeasured before calibration. No statement that400 units
 or the remaining day is sufficient has been established. A100 is preferred when available;
 allocation is controlled by Colab. If the batch does not fit, change both arms consistently

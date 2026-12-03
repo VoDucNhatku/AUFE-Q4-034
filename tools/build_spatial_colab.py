@@ -2,8 +2,115 @@
 import argparse
 import hashlib
 import importlib.util
+import inspect
 import json
 from pathlib import Path
+
+
+def parse_drive_file(value):
+    import re
+    from urllib.parse import urlparse, parse_qs
+    value = value.strip()
+    parsed = urlparse(value)
+    if parsed.scheme:
+        if parsed.scheme != 'https' or parsed.hostname != 'drive.google.com':
+            raise ValueError('Use a Google Drive file link or file ID.')
+        query = parse_qs(parsed.query)
+        match = re.search(r'/file/d/([A-Za-z0-9_-]+)', parsed.path)
+        file_id = match.group(1) if match else query.get('id', [''])[0]
+        resource_key = query.get('resourcekey', [''])[0]
+    else:
+        file_id, resource_key = value, ''
+    if not re.fullmatch(r'[A-Za-z0-9_-]{10,200}', file_id):
+        raise ValueError('The link must identify the ZIP file, not My Drive or a folder.')
+    if resource_key and not re.fullmatch(r'[A-Za-z0-9_-]{1,200}', resource_key):
+        raise ValueError('Invalid Drive resource key.')
+    return file_id, resource_key
+
+
+def download_drive_archive(link, destination):
+    """Read a private archive using the Google account explicitly authenticated in Colab."""
+    import hashlib
+    import zipfile
+    from pathlib import Path
+    from google.colab import auth
+    import google.auth
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaIoBaseDownload
+    from googleapiclient.errors import HttpError
+    file_id, resource_key = parse_drive_file(link)
+    auth.authenticate_user()
+    credentials, _ = google.auth.default()
+    service = build('drive', 'v3', credentials=credentials, cache_discovery=False)
+    def request_with_key(request):
+        if resource_key:
+            request.headers['X-Goog-Drive-Resource-Keys'] = f'{file_id}/{resource_key}'
+        return request
+    try:
+        info = request_with_key(service.files().get(fileId=file_id, supportsAllDrives=True,
+            fields='size,md5Checksum,mimeType')).execute()
+        if info.get('mimeType') == 'application/vnd.google-apps.folder':
+            raise ValueError('Provide a ZIP file link, not a folder link.')
+        destination = Path(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary = destination.with_suffix('.zip.part')
+        with temporary.open('wb') as stream:
+            request = request_with_key(service.files().get_media(fileId=file_id, supportsAllDrives=True))
+            downloader = MediaIoBaseDownload(stream, request, chunksize=16*1024*1024)
+            done = False
+            while not done:
+                progress, done = downloader.next_chunk()
+                if progress:
+                    print(f'Archive download: {progress.progress():.0%}', flush=True)
+        if 'size' in info and temporary.stat().st_size != int(info['size']):
+            raise ValueError('Incomplete archive download.')
+        if info.get('md5Checksum'):
+            digest = hashlib.md5()
+            with temporary.open('rb') as stream:
+                for block in iter(lambda: stream.read(1024*1024), b''):
+                    digest.update(block)
+            if digest.hexdigest() != info['md5Checksum']:
+                raise ValueError('Archive download checksum mismatch.')
+        if not zipfile.is_zipfile(temporary):
+            raise ValueError('The downloaded file is not a readable ZIP archive.')
+        temporary.replace(destination)
+        return destination
+    except HttpError as error:
+        if error.resp.status in (403, 404):
+            raise PermissionError('The authenticated account cannot download this Drive file. '
+                'Share the ZIP with that account as Viewer, or copy it into the mounted My Drive '
+                'and use ARCHIVE_PATH. Public sharing is not required.') from error
+        raise
+
+
+def resolve_archive(my_drive, archive_path='', archive_drive_url='', download=None):
+    from pathlib import Path
+    if archive_path.strip() and archive_drive_url.strip():
+        raise ValueError('Set only one of ARCHIVE_PATH and ARCHIVE_DRIVE_URL.')
+    if archive_path.strip():
+        path = Path(archive_path.strip()).expanduser()
+        if not path.is_file():
+            raise FileNotFoundError('ARCHIVE_PATH is not a file visible to this runtime. '
+                                    'Check the mounted Google account and copy the ZIP into its My Drive.')
+        return path
+    if archive_drive_url.strip():
+        parse_drive_file(archive_drive_url)
+        download = download or download_drive_archive
+        return download(archive_drive_url, Path('/content/aufe-input/GAIC.zip'))
+    matches = []
+    for path in Path(my_drive).rglob('GAIC.zip'):
+        if path.is_file():
+            matches.append(path)
+        if len(matches) == 5:
+            break
+    if not matches:
+        raise FileNotFoundError('No GAIC.zip found in the mounted My Drive. If training with another '
+            'Google account, share/copy the ZIP to that account and set ARCHIVE_PATH, or set '
+            'ARCHIVE_DRIVE_URL and authenticate an account with file access. Public sharing is not required.')
+    if len(matches) > 1:
+        raise ValueError('Multiple GAIC.zip files found. Set ARCHIVE_PATH to one of: '
+                         + ', '.join(str(p) for p in matches))
+    return matches[0]
 
 
 def notebook_spec(revision):
@@ -57,32 +164,33 @@ print('Pinned source:', CODE_REVISION)
 print('GPU:', torch.cuda.get_device_name(0), 'torch:', torch.__version__)
 command(sys.executable, '-m', 'UNIC_Q4.tests.test_spatial_pilot', cwd=REPO)''')
     md('Private data and output', '''Mount your own Drive. Your data, cache and checkpoints stay in your Drive;
-this notebook never pushes them to GitHub. Set `ARCHIVE_PATH` only if automatic discovery
+this notebook never pushes them to GitHub. Set `ARCHIVE_PATH` if automatic discovery
 cannot find exactly one `GAIC.zip`. You need the dataset's usage rights.
+
+**Training with another Google account:** share the ZIP from its owner's Drive with the
+training account as Viewer. In the training account, make a copy in My Drive, rename it
+`GAIC.zip`, and set its mounted path. Alternatively, set `ARCHIVE_DRIVE_URL` to the private
+file link; authenticate an account that has access when prompted. The archive downloads
+to temporary runtime storage; outputs still save to the mounted Drive. Public sharing is
+not required. Read-only Drive shortcuts/Shared with me may not be discovered recursively.
 
 Outputs survive a disconnected runtime at completed epoch boundaries. Resume by running the
 same notebook with the same run name, source revision and settings. An interrupted epoch restarts.
 Do not unpickle checkpoint files obtained from unknown sources.''')
+    archive_helpers = '\n\n'.join(inspect.getsource(fn) for fn in
+        (parse_drive_file, download_drive_archive, resolve_archive))
     code('Mount Drive and inspect the archive', '''from google.colab import drive
 drive.mount('/content/drive')
+''' + archive_helpers + '''
 ARCHIVE_PATH = '' # @param {type:"string"}
+ARCHIVE_DRIVE_URL = '' # @param {type:"string"}
 RUN_NAME = 'pilot-v1-seed101' # @param {type:"string"}
 if not RUN_NAME or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in RUN_NAME):
     raise ValueError('Use a simple run name containing letters, digits, hyphens or underscores.')
 MY_DRIVE = Path('/content/drive/MyDrive')
 OUTPUT = MY_DRIVE / 'AUFE-spatial-pilot' / RUN_NAME
 OUTPUT.mkdir(parents=True, exist_ok=True)
-if ARCHIVE_PATH:
-    ARCHIVE = Path(ARCHIVE_PATH)
-else:
-    matches = []
-    for match in MY_DRIVE.rglob('GAIC.zip'):
-        matches.append(match)
-        if len(matches) > 1:
-            break
-    if len(matches) != 1:
-        raise FileNotFoundError('Set ARCHIVE_PATH to the full Drive path of your GAIC.zip.')
-    ARCHIVE = matches[0]
+ARCHIVE = resolve_archive(MY_DRIVE, ARCHIVE_PATH, ARCHIVE_DRIVE_URL)
 from UNIC_Q4.spatial_data import sha256, save_json
 archive_hash = sha256(ARCHIVE)
 DATA = Path('/content/aufe-data')
