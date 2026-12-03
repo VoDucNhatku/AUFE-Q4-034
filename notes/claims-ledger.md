@@ -18,10 +18,10 @@ An active row is a live project statement or hypothesis, NOT automatically an es
 | C-01 | 2026-12-03 | O improves primary crop acceptance over capacity-matched A. | hypothesis | active | NEI; H1 planned, no GPU runs. |
 | C-02 | 2026-12-03 | O improves reproduced original UNIC U under matched budget. | hypothesis | active | NEI; H2 planned. Published baseline numbers cannot substitute for U. |
 | C-03 | 2026-12-03 | O outperforms visible-only V under the specified fixed-weight policy. | hypothesis | active | NEI; H3 planned. Allocation result only, not content recovery. |
-| C-04 | 2026-12-03 | New implementation requires CLIP only during training. | property | active | NEI until the future inference path is executed without teacher/cache. |
+| C-04 | 2026-12-04 | New implementation requires CLIP only during training. | property | active | OBSERVED_CPU for the synthetic student inference fixture with injected small backbone; no teacher/cache argument in inference. Full real-data CUDA deployment remains unverified. |
 | C-05 | 2026-12-03 | The proposed task-specific experiment is novel enough for publication. | assessment | active | NEI; components overlap S-01/S-02/S-03; bounded reading is not global novelty clearance. |
 | C-06 | 2026-12-03 | Three seed pairs establish conventional distribution-free statistical significance. | claim | dropped | REFUTED for exact paired sign-flip/sign tests at0.05: only8 assignments. Other inference requires stated assumptions. |
 
 ## Wording rules
 
-C-01 to C-05 stay hypotheses/unknowns until raw evidence exists. No numeric success table may be populated from old hard-coded values. Source support is mapped in research-sources.md and the independent assessment. A source assertion, a code counterexample and an observed trained effect are different evidence classes.
+C-01/C-02/C-03/C-05 stay hypotheses/unknowns until raw evidence exists. C-04 has only the restricted CPU property check described above. No numeric success table may be populated from old hard-coded values. Source support is mapped in research-sources.md and the independent assessment. A source assertion, a code counterexample and an observed trained effect are different evidence classes.

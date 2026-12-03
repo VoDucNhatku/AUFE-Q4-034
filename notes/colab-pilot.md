@@ -91,3 +91,12 @@ Rebuild the notebook with `tools/build_spatial_colab.py --builder <experiment/sc
 generic reproduction header so the pilot is not mislabeled as a successful reproduction.
 
 No paper submission, trained superiority, novelty clearance or acceptance prediction is claimed.
+
+Build verification: the generated notebook has16 cells, including9 Python code cells. Nbformat
+validation and AST parsing of every code cell passed; execution counts and outputs are empty.
+The runtime source is pinned to `a3db7f754d548f760129f6dcfde95d16dbc6f077`, with the upstream
+submodule pinned separately. Astra's notebook review also caught the zero-support smoke-test
+assertion and calibration timing on resume; these are handled explicitly, with persisted timing
+and an estimate based on the number of incomplete epochs. One reviewer handled bounded local
+code review in two passes; no literature search or GPU execution was delegated. Token totals
+were not exposed by the runtime.
