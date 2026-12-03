@@ -4,7 +4,7 @@
 > **Architecture:** Preserve UNIC's composition and EMA extrapolation objectives. A common auxiliary projection and fusion processes both visible and extrapolated tokens in A/V/O; only the positions receiving the additional loss differ.
 > **Tech Stack:** Existing PyTorch/torchvision UNIC implementation, frozen CLIP ViT-L/14, training-only PCA, JSONL predictions, Google Colab GPU.
 
-Date: 2026-12-03. Status: **protocol drafted and independently challenged; new method not implemented or trained.** The owner requested work today, replacing the earlier four-day planning assumption. This commits today's concrete design and evidence; it does not certify that twelve complete trainings fit today's remaining time.
+Date: 2026-12-03; implementation update2026-12-04. Status: **protocol independently challenged; separate development implementation CPU-tested, no real-data GPU run.** The owner requested same-day work, replacing the earlier four-day planning assumption. This records concrete design and evidence; it does not certify that twelve complete trainings fit the available time. See [pilot implementation and limits](colab-pilot.md).
 
 ## Global constraints
 
@@ -107,7 +107,7 @@ The file paths below are implementation targets, not claims that these modules a
 | T9 final grid | U/A/V/O x42/43/44 | Launch only after validity and measured budget gates. Same50-epoch schedule; persist logs, configs, checksums and checkpoints. Interrupted/incomplete runs stay incomplete. |
 | T10 claims and writing | notes/experiments.md; notes/claims-ledger.md; future manuscript revision | Freeze final checkpoints; evaluate locked endpoints; apply Section2 language gates. Reconcile every table with raw records; retain adverse metrics. |
 
-T1-T9 are pending. The existing legacy trainer and downloaded old notebook do not implement this protocol. Before T9, serialize this candidate protocol, exact data/view manifests, teacher/projection/cache versions and all trainer arguments into an immutable experiment configuration; record its hash and code commit. This document alone is not proof that execution was preregistered or correctly frozen.
+Update2026-12-04: development implementations for T1-T7 exist, with9 synthetic CPU contract tests; no actual archive, teacher extraction or CUDA run is verified. The implementation uses source-grouped development, actual-count metrics, shared all-token adapters and a five-epoch-only trainer. Near-duplicate and train/test pixel audits remain pending. T8-T9 remain unexecuted. The legacy trainer and old notebook do not implement this protocol. Before T9, complete the remaining validity checks and serialize the final protocol, exact data/view manifests, teacher/projection/cache versions and all trainer arguments into an immutable experiment configuration; record its hash and code commit. This document alone is not proof that execution was preregistered or correctly frozen.
 
 ## 7. Same-day priorities and measured feasibility
 

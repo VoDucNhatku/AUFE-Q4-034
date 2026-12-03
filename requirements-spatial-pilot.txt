@@ -1,0 +1,9 @@
+# Keep Colab's preinstalled CUDA-compatible torch/torchvision pair.
+einops==0.8.1
+ema-pytorch==0.7.7
+transformers==4.46.3
+huggingface-hub==0.36.0
+scikit-learn==1.6.1
+gdown==5.2.0
+opencv-python-headless==4.11.0.86
+nbformat==5.10.4

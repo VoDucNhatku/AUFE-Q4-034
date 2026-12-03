@@ -1,8 +1,10 @@
 # AUFE-Q4 — Aesthetic and Uncertainty-Aware Feature Extrapolation
 
-> **Research status — 2026-12-03:** The owner reports that the manuscript below was rejected at FISAT. Its single-seed tables are historical reports; original R0–R4 checkpoints and raw ablation logs have not been recovered. They do not establish the proposed revision. The current [assessed research plan](notes/plan-aufe-rescue.md) uses U/A/V/O controls and records explicit claim gates. **No new GPU result or improved model is claimed.**
+> **Research status — 2026-12-04:** The owner reports that the manuscript below was rejected at FISAT. Its single-seed tables are historical reports; original R0–R4 checkpoints and raw ablation logs have not been recovered. They do not establish the proposed revision. The current [assessed research plan](notes/plan-aufe-rescue.md) uses U/A/V/O controls and records explicit claim gates. **No new GPU result or improved model is claimed.**
 >
-> Start with the [research index](notes/INDEX.md), [independent assessment](notes/assess-aufe-rescue.md), [claims ledger](notes/claims-ledger.md), and [reproducible CPU audit](tools/audit_legacy_mechanisms.py). The implementation/manuscript below documents the previous AUFE design; the new spatial-distillation protocol is pending implementation. The local Claude research suite's 54 skills and 122 supporting files were verified identical in Codex; [audit](notes/evidence/skills-audit.json).
+> Start with the [research index](notes/INDEX.md), [independent assessment](notes/assess-aufe-rescue.md), [claims ledger](notes/claims-ledger.md), and [reproducible CPU audit](tools/audit_legacy_mechanisms.py). The implementation/manuscript below documents the previous AUFE design. A separate [spatial development pilot](notes/colab-pilot.md) is implemented and CPU-tested; real-data GPU execution remains unverified. The local Claude research suite's 54 skills and 122 supporting files were verified identical in Codex; [audit](notes/evidence/skills-audit.json).
+
+[Open the A/O development pilot in Google Colab](https://colab.research.google.com/github/VoDucNhatku/AUFE-Q4-034/blob/main/notebooks/aufe-spatial-pilot-reproduce.ipynb) — seed101, five epochs per arm; one calibration epoch before continuing. No final-paper results are prefilled.
 
 **Bản thảo:** [`paper/main_lncs.pdf`](paper/main_lncs.pdf) ([nguồn LaTeX](paper/main_lncs.tex), định
 dạng Springer LNCS, 13 trang) — *"Aesthetic and Uncertainty-Aware Feature Extrapolation for Unbounded

@@ -11,3 +11,4 @@
 | experiments | experiment | [experiments.md](experiments.md) | Executed CPU audit; new GPU runs pending | 2026-12-03 |
 | cpu-evidence | evidence-check | [evidence/legacy-mechanisms.json](evidence/legacy-mechanisms.json) | Exact-source fixtures and their scope limits | 2026-12-03 |
 | skill-audit | skill-installer | [evidence/skills-audit.json](evidence/skills-audit.json) |54 installed skills and122 matching support files | 2026-12-03 |
+| colab-pilot | experiment / code-senior | [colab-pilot.md](colab-pilot.md) | Implemented A/O pilot, CPU verification and untested operational limits | 2026-12-04 |
