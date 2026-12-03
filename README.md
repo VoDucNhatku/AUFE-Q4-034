@@ -1,5 +1,9 @@
 # AUFE-Q4 — Aesthetic and Uncertainty-Aware Feature Extrapolation
 
+> **Research status — 2026-12-03:** The owner reports that the manuscript below was rejected at FISAT. Its single-seed tables are historical reports; original R0–R4 checkpoints and raw ablation logs have not been recovered. They do not establish the proposed revision. The current [assessed research plan](notes/plan-aufe-rescue.md) uses U/A/V/O controls and records explicit claim gates. **No new GPU result or improved model is claimed.**
+>
+> Start with the [research index](notes/INDEX.md), [independent assessment](notes/assess-aufe-rescue.md), [claims ledger](notes/claims-ledger.md), and [reproducible CPU audit](tools/audit_legacy_mechanisms.py). The implementation/manuscript below documents the previous AUFE design; the new spatial-distillation protocol is pending implementation. The local Claude research suite's 54 skills and 122 supporting files were verified identical in Codex; [audit](notes/evidence/skills-audit.json).
+
 **Bản thảo:** [`paper/main_lncs.pdf`](paper/main_lncs.pdf) ([nguồn LaTeX](paper/main_lncs.tex), định
 dạng Springer LNCS, 13 trang) — *"Aesthetic and Uncertainty-Aware Feature Extrapolation for Unbounded
 Image Cropping."* Vo Duc Nhat, FPT University, Ho Chi Minh Campus, Vietnam.
@@ -55,8 +59,8 @@ Bảng này đã sửa một lỗi đọc-ngược-chiều-metric bị phát hi�
 
 ### Venue Claim Card
 - Novelty tier: **T1** (recipe — 2 head nhỏ + gate + 1 loss term, không đổi kiến trúc extractor/decoder).
-- Venue band: **Scopus / IEEE Q4 conference**, không claim Q1/Q4-journal (T1 không đủ điều kiện Q1 nếu
-  đứng một mình — cần module-level (T2) hoặc reformulation (T3) mới đủ).
+- Venue assessment: **not established**. Q1–Q4 are journal quartiles, not conference classifications;
+  intervention type alone does not determine publication strength or acceptance.
 - Điều kiện còn thiếu trước khi nộp: xem mục Hạn chế bên dưới.
 
 ## Hạn chế đã biết (không che giấu — đánh dấu rõ trong bản thảo)
@@ -110,7 +114,8 @@ Chi tiết pipeline từng bước: [`notes/034-q4-code-report.md`](notes/034-q4
 
 ## Trích dẫn
 
-Bản thảo này **chưa qua bình duyệt / chưa nộp venue chính thức**. Nếu tham chiếu, dùng:
+This manuscript is unpublished. The owner reports a rejected FISAT submission; rejection does not
+constitute acceptance or publication. If referencing the historical draft, use:
 
 ```
 Vo, D.N. "Aesthetic and Uncertainty-Aware Feature Extrapolation for Unbounded

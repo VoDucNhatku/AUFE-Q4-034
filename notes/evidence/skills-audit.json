@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-03",
+  "source": "Owner's local Claude research suite",
+  "destination": "Owner's local Codex skills",
+  "active_skills": 54,
+  "active_and_shared_files_compared": 122,
+  "comparison": "SHA256 byte-for-byte",
+  "missing_files": 0,
+  "different_files": 0,
+  "files_copied": 0,
+  "status": "Already installed and identical",
+  "excluded": "Service-managed synced and trash directories",
+  "limits": "File identity does not establish automatic invocation or research correctness."
+}

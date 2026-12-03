@@ -1,0 +1,118 @@
+{
+  "evidence_class": "OBSERVED_VERIFIED source-level CPU counterexamples",
+  "not_evidence_of": "Training improvement, test significance, or rejection causality",
+  "torch": "2.12.0+cpu",
+  "cuda_available": false,
+  "source_sha256": {
+    "UNIC_Q4/losses_q4.py": "43ae6227867198882cb2dc932153d7e216ef5cd62e48857c0d5df501ac50d5ef",
+    "UNIC_Q4/aufe_heads.py": "2cbcf916c42ec89030ed7c2cd4156f90fb32696c5bb88f8fb911ee11d2926812",
+    "UNIC_Q4/train_q4.py": "a0dca0f634b1f0622aa414987b6fc712c48d694a8933f90fdf98504d38f232ee",
+    "UNIC_Q4/precompute_teacher.py": "f0afdaeb790023839c7279f6fe8e5501917df57fef5d962a4b312f95762cb539",
+    "UNIC/datasets/transforms.py": "8bda418e4c67f4bff90dbe86df01a7ce40b8afc18e04493d4df6cc3419ff2563",
+    "UNIC/util/box_ops.py": "8dd8d24645a26f8033b7ece72b9f346e2b4fe359981c093f41794b6c5ebbe2d7"
+  },
+  "source_sha256_normalized_lf": {
+    "UNIC_Q4/losses_q4.py": "128627d344cea3e842d12a7f1f2e894e23001bf035599297a31f957b9212d2f1",
+    "UNIC_Q4/aufe_heads.py": "4ba68134706690e91da2db3c5fda8b0607d264aadd3f21220533b8507a5391f9",
+    "UNIC_Q4/train_q4.py": "e282480f6c69953d8a5ae23d813e4097b4e77fd412309a5b8d7445937c5e7c83",
+    "UNIC_Q4/precompute_teacher.py": "33dac9df78293557143aea3d108475ad9b4475f8205bf94ae1105946d796b19f",
+    "UNIC/datasets/transforms.py": "8c6e651c7e6ae014977aa569c5b5fd42cc998561fa4946f76aedadb26ebc8cfa",
+    "UNIC/util/box_ops.py": "f7e8c20f2581371f3123c8b5153890a010950723f94ad9ceda62e271767ab115"
+  },
+  "ranking_collision_and_cycle": {
+    "gt_to_query": [
+      0,
+      1,
+      0
+    ],
+    "mos": [
+      4.5,
+      3.5,
+      2.5
+    ],
+    "loss": 0.10000000149011612,
+    "logit_grad": [
+      [
+        [
+          0.0
+        ],
+        [
+          0.0
+        ]
+      ]
+    ],
+    "box_grad_is_none": true,
+    "explanation": "q0>q1 and q1>q0 are incompatible; q0>q0 is impossible. At equal scores the exact implemented loss has zero logit gradient."
+  },
+  "uncertainty_gradient_connectivity": {
+    "h_unc_gradient_norm": 0.01869886927306652,
+    "gate_alpha_gradient": 0.0,
+    "gate_beta_gradient": 0.012296113185584545,
+    "scope": "Downstream differentiable proxy, not a trained DETR composition loss. This establishes connectivity, not actual gradient-conflict frequency."
+  },
+  "teacher_horizontal_flip": {
+    "original_row": [
+      10,
+      40,
+      80,
+      160
+    ],
+    "image_row_after_upstream_flip": [
+      160,
+      80,
+      40,
+      10
+    ],
+    "teacher_row_after_wrapper": [
+      10.0,
+      40.0,
+      80.0,
+      160.0
+    ],
+    "teacher_matches_flipped_coordinates": false,
+    "scope": "Forced flip branch; training default probability is 0.5. Semantic teacher equivariance is a separate question."
+  },
+  "metrics_counterexample": {
+    "baseline_iou_best_gt": 0.8181817531585693,
+    "alternative_iou_best_gt": 0.8181817531585693,
+    "baseline_max_iou_acceptable_set": 0.8181817531585693,
+    "alternative_max_iou_acceptable_set": 1.0,
+    "baseline_hit_085": false,
+    "alternative_hit_085": true,
+    "scope": "Constructed acceptable-set example; no claim about test-set cause."
+  },
+  "teacher_mlp_affine_max_error": 4.0245584642661925e-16,
+  "teacher_center_crop_geometry": {
+    "official_config_reference": "See notes/research-sources.md, S-04",
+    "config_observed": {
+      "do_center_crop": true,
+      "size": 224,
+      "crop_size": 224
+    },
+    "constructed_original_size": [
+      400,
+      200
+    ],
+    "teacher_original_x_coverage": [
+      100,
+      300
+    ],
+    "loss_assumed_original_x_coverage": [
+      0,
+      400
+    ],
+    "scope": "Geometry derived from official config + inspected preprocessing; not measured on the original unpublished teacher files."
+  },
+  "active_adapter_head_task_gradients": {
+    "step0": 0.0,
+    "step1": 0.0042053209617733955,
+    "scope": "Existing border-only adapter on a constructed task proxy; not the proposed all-token architecture or a trained-model result."
+  },
+  "legacy_meter_denominator": {
+    "images": 10,
+    "hits": 10,
+    "legacy_output": 0.02865329512893983,
+    "correct_example_accuracy": 1.0,
+    "scope": "Exact source property; legacy denominator349 is invalid for this constructed 10-image evaluation. No finding about historical349-image runs."
+  }
+}
