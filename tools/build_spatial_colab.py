@@ -137,8 +137,10 @@ pixel duplicate audits remain required before a final experiment.
 **Cost:** GPU allocation, units/hour and total time are unknown until measured. This notebook
 extracts a teacher cache and runs one A epoch, then pauses before the remaining nine epochs.
 Choose an available GPU with sufficient memory; A100 is preferable but not guaranteed.
-If memory fails, change the batch/accumulation settings for **both** arms and use a new run name.
-Keep micro-batch x accumulation = 16. Float32 is the fixed pilot precision.''')
+Keep `MICRO_BATCH=2` and `ACCUMULATION=8` fixed across all arms: upstream `loss_tokens`
+sums over micro-batch examples, so changing `MICRO_BATCH` changes its effective weight even
+when `MICRO_BATCH * ACCUMULATION == 16`. Full 32k-view development evaluation runs only on
+final epoch 4 (with a 128-view benchmark on calibration epoch 0). Float32 is fixed.''')
     code('Get the pinned source', f'''import os, sys, subprocess, json, time, hashlib, shutil, zipfile
 from pathlib import Path
 os.environ['CUBLAS_WORKSPACE_CONFIG'] = ':4096:8'
@@ -184,7 +186,7 @@ drive.mount('/content/drive')
 ''' + archive_helpers + '''
 ARCHIVE_PATH = '' # @param {type:"string"}
 ARCHIVE_DRIVE_URL = '' # @param {type:"string"}
-RUN_NAME = 'pilot-v1-seed101' # @param {type:"string"}
+RUN_NAME = 'pilot-v2-seed101' # @param {type:"string"}
 if not RUN_NAME or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in RUN_NAME):
     raise ValueError('Use a simple run name containing letters, digits, hyphens or underscores.')
 MY_DRIVE = Path('/content/drive/MyDrive')
@@ -253,13 +255,19 @@ This downloads a large public model and uses GPU compute. The extraction time is
 Completed caches can be reused; interrupted extraction is recomputed.''')
     code('Resolve the immutable teacher revision and extract', '''from huggingface_hub import HfApi
 TEACHER = OUTPUT / 'teacher'
-teacher_meta = TEACHER/'teacher.json'
+PRIOR_TEACHER = MY_DRIVE / 'AUFE-spatial-pilot' / 'pilot-v1-seed101' / 'teacher'
 revision_file = OUTPUT/'teacher-revision.txt'
+prior_meta = json.loads((PRIOR_TEACHER/'teacher.json').read_text()) if (PRIOR_TEACHER/'teacher.json').exists() else {}
 if revision_file.exists():
     TEACHER_REVISION = revision_file.read_text().strip()
+elif prior_meta.get('manifest_sha256') == sha256(MANIFEST) and 'revision' in prior_meta:
+    TEACHER_REVISION = prior_meta['revision']
 else:
     TEACHER_REVISION = HfApi().model_info('openai/clip-vit-large-patch14').sha
-    revision_file.write_text(TEACHER_REVISION+'\\n')
+revision_file.write_text(TEACHER_REVISION+'\\n')
+if not (TEACHER/'teacher.json').exists() and prior_meta.get('manifest_sha256') == sha256(MANIFEST) and prior_meta.get('revision') == TEACHER_REVISION:
+    TEACHER = PRIOR_TEACHER
+    print('Reusing verified prior teacher cache:', TEACHER)
 print('Frozen teacher revision:', TEACHER_REVISION)
 cache_start = time.monotonic()
 command(sys.executable, '-m', 'UNIC_Q4.precompute_spatial_teacher',
@@ -296,7 +304,7 @@ gc.collect()
 torch.cuda.empty_cache()''')
     code('Run one calibration epoch of the planned A pilot', '''MICRO_BATCH = 2 # @param {type:"integer"}
 ACCUMULATION = 8 # @param {type:"integer"}
-assert MICRO_BATCH > 0 and ACCUMULATION > 0 and MICRO_BATCH*ACCUMULATION == 16
+assert MICRO_BATCH == 2 and ACCUMULATION == 8, 'Keep MICRO_BATCH=2, ACCUMULATION=8 fixed so upstream loss_tokens weight stays invariant.'
 WEIGHTS = Path('/content/aufe-weights')
 WEIGHTS.mkdir(exist_ok=True)
 DETR = WEIGHTS/'detr-r50-e632da11.pth'
@@ -309,7 +317,7 @@ def train_command(arm, calibration=False):
         '--output', OUTPUT/arm, '--arm', arm, '--seed', '101', '--epochs', '5',
         '--batch-size', str(MICRO_BATCH), '--grad-accum', str(ACCUMULATION)]
     if calibration:
-        args += ['--stop-after-epoch','1']
+        args += ['--stop-after-epoch', '1', '--benchmark-dev-views', '128']
     return args
 start_calibration = time.monotonic()
 timing_path = OUTPUT/'calibration-timing.json'
@@ -326,8 +334,14 @@ elif calibration.get('observed_epoch_seconds') is not None:
 else:
     raise RuntimeError('Calibration timing was interrupted and cannot be reconstructed. '
                        'Measure a complete epoch under a fresh run name before estimating cost.')
-print('A epoch training seconds:', calibration['train']['seconds'])
-print('A calibration wall seconds (includes initialization/evaluation/save):', round(elapsed,1))
+train_sec = calibration['train']['seconds']
+bench = calibration.get('dev_benchmark') or {}
+sec_per_view = bench.get('seconds_per_view', max(0.0, elapsed - train_sec) / max(1, len(development)))
+print('A epoch training seconds:', round(train_sec, 1))
+print('A calibration wall seconds (includes init + 128-view dev benchmark):', round(elapsed, 1))
+if bench:
+    print('Measured dev eval sec/view (128 views):', round(sec_per_view, 4),
+          '-> est. full 32k-view eval minutes:', round(len(development) * sec_per_view / 60, 1))
 print('Peak GPU GiB:', calibration['train']['peak_gpu_gib'])
 def completed_epochs(arm):
     epochs = sorted(int(p.stem.split('-')[-1]) for p in (OUTPUT/arm).glob('epoch-*.json'))
@@ -335,8 +349,10 @@ def completed_epochs(arm):
         raise RuntimeError('Nonconsecutive epoch evidence; inspect the run before continuing.')
     return len(epochs)
 remaining_epochs = sum(max(0,5-completed_epochs(arm)) for arm in ('A','O'))
-remaining_hours_estimate = remaining_epochs * elapsed / 3600 * 1.25
-print('Rough remaining estimate with 25% reserve (NOT a guarantee):', remaining_epochs,'epochs,',round(remaining_hours_estimate,2),'hours')''')
+remaining_evals = sum(0 if (OUTPUT/arm/'epoch-04.json').exists() else 1 for arm in ('A','O'))
+remaining_hours_estimate = (remaining_epochs * train_sec + remaining_evals * len(development) * sec_per_view) / 3600 * 1.25
+print('Rough remaining estimate with 25% reserve (NOT a guarantee):',
+      remaining_epochs, 'train epochs +', remaining_evals, 'final evals ->', round(remaining_hours_estimate, 2), 'hours')''')
     md('Continue the paired pilot after reading the measurement', '''Set `RUN_REMAINING=True` below to resume A through epoch 5, then train O for 5 epochs.
 Both arms start from the same saved initialization and use matched data/augmentation RNG.
 The sample-count-matched CLIP loss uses its own RNG. All completed epochs save checkpoints,
