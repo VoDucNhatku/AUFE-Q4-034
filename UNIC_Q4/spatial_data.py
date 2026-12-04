@@ -136,6 +136,7 @@ class SpatialDataset(torch.utils.data.Dataset):
         self.records = [x for x in manifest['records'] if x['split'] == split]
         self.split, self.seed, self.epoch = split, seed, 0
         self.teacher_dir = Path(teacher_dir) if teacher_dir else None
+        self._dev_source_cache = None
         self.entries = [(i, j) for i, r in enumerate(self.records)
                         for j in (range(len(r['views'])) if split == 'dev' else [None])]
 
@@ -151,9 +152,20 @@ class SpatialDataset(torch.utils.data.Dataset):
         view = record['views'][vi]
         flipped = self.split == 'train' and rng.random() < .5
         scale = rng.choice([384, 480, 576, 672, 768, 864]) if self.split == 'train' else 864
-        with Image.open(record['path']) as image:
-            full = image.convert('RGB')
-        crop = full.crop(view)
+        if self.split == 'dev':
+            if self._dev_source_cache is None or self._dev_source_cache[0] != ri:
+                with Image.open(record['path']) as image:
+                    self._dev_source_cache = (ri, image.convert('RGB'))
+            rgb = self._dev_source_cache[1]
+            full_w, full_h = rgb.size
+            crop = rgb.crop(view)
+            # shortcut: 32x32 placeholder avoids full-image resize/normalize on 32k dev views; evaluate ignores full.
+            full = Image.new('RGB', (32, 32))
+        else:
+            with Image.open(record['path']) as image:
+                full = image.convert('RGB')
+            full_w, full_h = full.size
+            crop = full.crop(view)
         boxes = torch.tensor([a['bbox'] for a in record['annotations']], dtype=torch.float32)
         boxes[:, 2:] += boxes[:, :2]
         flags = torch.tensor([a['gt_flag'] for a in record['annotations']])
@@ -167,7 +179,7 @@ class SpatialDataset(torch.utils.data.Dataset):
             image_id=torch.tensor([sid]), view_id=torch.tensor(vi),
             sample_key=torch.tensor(sid * 10000 + vi),
             small_sign=torch.tensor(view, dtype=torch.float32),
-            small_sign_in_all=torch.tensor(view)/torch.tensor([full.width, full.height]*2),
+            small_sign_in_all=torch.tensor(view)/torch.tensor([full_w, full_h]*2),
             orig_size=torch.tensor([y2-y1, x2-x1]), size=torch.tensor([y2-y1, x2-x1]))
         oriented_view = list(view)
         if flipped:

@@ -121,6 +121,27 @@ def evaluate(model, loader, device, provenance):
     return records, aggregate(records, expected)
 
 
+@torch.inference_mode()
+def benchmark_dev_throughput(model, loader, device, max_views):
+    if max_views <= 0:
+        return None
+    model.eval()
+    seen = 0
+    start = time.monotonic()
+    for samples, unused_full, targets in loader:
+        output = model(samples.to(device), True, 'soft')
+        for i, target in enumerate(targets):
+            prediction = {key: output[key][i].cpu() for key in ('pred_logits', 'pred_boxes')}
+            score_record(prediction, target)
+            seen += 1
+            if seen >= max_views:
+                break
+        if seen >= max_views:
+            break
+    elapsed = time.monotonic() - start
+    return dict(views=seen, seconds=elapsed, seconds_per_view=elapsed / max(1, seen))
+
+
 def run(args):
     if args.seed != 101 or not 1 <= args.epochs <= 5:
         raise ValueError('This release is the seed101, <=5 epoch DEVELOPMENT pilot only')
@@ -193,7 +214,8 @@ def run(args):
     train_loader = DataLoader(train_set, batch_size=args.batch_size, drop_last=False,
         sampler=RandomSampler(train_set, generator=sampler_rng), num_workers=0,
         generator=loader_rng, collate_fn=collate_fn)
-    dev_loader = DataLoader(dev_set, batch_size=1, num_workers=0, collate_fn=collate_fn,
+    dev_workers = 2 if args.device == 'cuda' else 0
+    dev_loader = DataLoader(dev_set, batch_size=1, num_workers=dev_workers, collate_fn=collate_fn,
                             generator=torch.Generator().manual_seed(0))
     checkpoint_path = output_dir / 'checkpoint.pth'
     start = 0
@@ -234,14 +256,23 @@ def run(args):
 
 def finish_epoch(model, loader, args, output, checkpoint, epoch, stats, config_hash, epoch_started=None):
     ckpt_hash = sha256(checkpoint)
-    records, metrics = evaluate(model, loader, args.device, dict(arm=args.arm, seed=args.seed,
-        epoch=epoch, checkpoint_sha256=ckpt_hash, config_sha256=config_hash))
-    save_json(output / f'predictions-{epoch:02d}.json', records)
-    save_json(output / f'epoch-{epoch:02d}.json', dict(train=stats, dev=metrics,
+    is_final_epoch = (epoch == args.epochs - 1)
+    metrics = None
+    dev_benchmark = None
+    if is_final_epoch:
+        records, metrics = evaluate(model, loader, args.device, dict(arm=args.arm, seed=args.seed,
+            epoch=epoch, checkpoint_sha256=ckpt_hash, config_sha256=config_hash))
+        save_json(output / f'predictions-{epoch:02d}.json', records)
+    elif args.benchmark_dev_views > 0 and epoch == 0:
+        dev_benchmark = benchmark_dev_throughput(model, loader, args.device, args.benchmark_dev_views)
+    payload = dict(train=stats, dev=metrics,
         checkpoint_sha256=ckpt_hash, config_sha256=config_hash, epoch=epoch,
-        observed_epoch_seconds=time.monotonic()-epoch_started if epoch_started is not None else None))
+        observed_epoch_seconds=time.monotonic()-epoch_started if epoch_started is not None else None)
+    if dev_benchmark is not None:
+        payload['dev_benchmark'] = dev_benchmark
+    save_json(output / f'epoch-{epoch:02d}.json', payload)
     (output / 'checkpoint.sha256').write_text(ckpt_hash+'\n')
-    print(json.dumps(dict(arm=args.arm, epoch=epoch, train=stats, dev=metrics)), flush=True)
+    print(json.dumps(dict(arm=args.arm, epoch=epoch, train=stats, dev=metrics, dev_benchmark=dev_benchmark)), flush=True)
 
 
 if __name__ == '__main__':
@@ -256,4 +287,6 @@ if __name__ == '__main__':
     parser.add_argument('--device', default='cuda', choices=('cpu','cuda'))
     parser.add_argument('--stop-after-epoch', type=int, default=0,
                         help='Stop at this completed epoch count without changing the 5-epoch contract')
+    parser.add_argument('--benchmark-dev-views', type=int, default=0,
+                        help='Optional timed dev-view sample on epoch 0 for calibration cost estimation')
     run(parser.parse_args())

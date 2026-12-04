@@ -17,7 +17,7 @@ from ..spatial_data import SpatialDataset, prepare
 from .. import path_setup
 from ..position_spatial import IntegerSinePosition
 from ..evaluate_spatial import score_record, aggregate
-from ..train_spatial import train_epoch, seed_all, rng_state, restore_rng
+from ..train_spatial import train_epoch, finish_epoch, seed_all, rng_state, restore_rng
 from ..precompute_spatial_teacher import atomic_torch_save
 from models.transformer import Transformer
 from models.position_encoding import PositionEmbeddingSine
@@ -264,6 +264,67 @@ class SpatialContracts(unittest.TestCase):
             opt_direct.zero_grad()
         for a,b in zip(direct.parameters(),model3.parameters()):
             self.assertTrue(torch.allclose(a,b,atol=1e-7))
+
+    def test_dev_placeholder_matches_full_transform_bitwise(self):
+        from ..spatial_data import T
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/'wide.png'
+            Image.new('RGB',(1200,750),(40,100,180)).save(path)
+            views = [[0,0,1200,750],[120,80,360,260],[200,50,1100,700]]
+            annotations = [dict(id=i,bbox=[130+i,90+i,200,150],score=4.5-i*.1,gt_flag=1) for i in range(10)]
+            record = dict(source_id=9,path=str(path),width=1200,height=750,views=views,
+                          annotations=annotations,split='dev')
+            ds = SpatialDataset(dict(records=[record]),'dev')
+            for idx, view in enumerate(views):
+                crop_fast, _, target_fast = ds[idx]
+                with Image.open(path) as im:
+                    full_real = im.convert('RGB')
+                crop_real = full_real.crop(view)
+                cw, ch = crop_real.size
+                scale = 864
+                ow, oh = (scale, round(scale*ch/cw/32)*32) if cw < ch else (round(scale*cw/ch/32)*32, scale)
+                boxes = torch.tensor([a['bbox'] for a in annotations], dtype=torch.float32)
+                boxes[:, 2:] += boxes[:, :2]
+                x1, y1, x2, y2 = view
+                boxes -= torch.tensor([x1, y1, x1, y1])
+                target_real = dict(boxes=boxes,
+                    small_sign=torch.tensor(view, dtype=torch.float32),
+                    small_sign_in_all=torch.tensor(view)/torch.tensor([1200, 750]*2),
+                    orig_size=torch.tensor([y2-y1, x2-x1]), size=torch.tensor([y2-y1, x2-x1]))
+                crop_real, full_real, target_real = T.resize(crop_real, full_real, target_real, (ow, oh))
+                crop_real, full_real, target_real = T.ToTensor()(crop_real, full_real, target_real)
+                crop_real, full_real, target_real = T.Normalize([.485,.456,.406], [.229,.224,.225])(crop_real, full_real, target_real)
+                self.assertTrue(torch.equal(crop_fast, crop_real))
+                self.assertTrue(torch.equal(target_fast['boxes'], target_real['boxes']))
+
+    def test_final_epoch_only_eval_and_calibration_benchmark(self):
+        from types import SimpleNamespace
+        class TinyEvalModel(nn.Module):
+            def forward(self, samples, part, label):
+                b = samples.tensors.shape[0]
+                logits = torch.zeros(b, 2, 1)
+                boxes = torch.tensor([[[.5,.5,.5,.5],[.5,.5,.4,.4]]]*b)
+                return dict(pred_logits=logits, pred_boxes=boxes)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            img_path = root/'im.png'
+            Image.new('RGB',(320,320),(10,20,30)).save(img_path)
+            anns = [dict(id=i,bbox=[20,20,280,280],score=4.-i*.1,gt_flag=1) for i in range(10)]
+            rec = dict(source_id=1,path=str(img_path),width=320,height=320,
+                       views=[[0,0,320,320],[16,16,304,304],[32,32,288,288]],annotations=anns,split='dev')
+            dev_loader = DataLoader(SpatialDataset(dict(records=[rec]),'dev'),batch_size=1,collate_fn=collate_fn)
+            ckpt = root/'checkpoint.pth'
+            atomic_torch_save(dict(ok=1), ckpt)
+            args = SimpleNamespace(epochs=5, arm='A', seed=101, device='cpu', benchmark_dev_views=2)
+            finish_epoch(TinyEvalModel(), dev_loader, args, root, ckpt, 0, dict(seconds=10.), 'cfg', 0.)
+            ep0 = json.loads((root/'epoch-00.json').read_text())
+            self.assertIsNone(ep0['dev'])
+            self.assertEqual(ep0['dev_benchmark']['views'], 2)
+            self.assertFalse((root/'predictions-00.json').exists())
+            finish_epoch(TinyEvalModel(), dev_loader, args, root, ckpt, 4, dict(seconds=10.), 'cfg', 0.)
+            ep4 = json.loads((root/'epoch-04.json').read_text())
+            self.assertEqual(ep4['dev']['view_count'], 3)
+            self.assertTrue((root/'predictions-04.json').exists())
 
 
 if __name__ == '__main__':
